@@ -6,6 +6,9 @@ import { Keyboard, rangeFor } from './ui/keyboard';
 import { Synth } from './audio/synth';
 import { MicListener, type MicFrame } from './audio/mic';
 import { loadSettings, saveSettings } from './settings';
+import { disableZoom } from './ui/noZoom';
+
+disableZoom();
 
 const STRIP_AHEAD = 7; // upcoming notes shown after the current one
 
