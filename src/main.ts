@@ -27,6 +27,9 @@ const errorBox = $('error');
 const done = $('done');
 const doneText = $('doneText');
 
+declare const __BUILD__: string;
+$('build').textContent = `build ${__BUILD__}`;
+
 const settings = loadSettings();
 
 // AudioContext is created lazily on the first gesture: iOS only lets audio
@@ -37,6 +40,11 @@ let mic: MicListener | null = null;
 
 function audio(): { ctx: AudioContext; synth: Synth } {
   if (!ctx) {
+    // iOS 17+: the default session type is "ambient", which the silent switch /
+    // Control Center silent mode mutes. "playback" plays regardless. Starting
+    // the mic switches iOS to play-and-record by itself.
+    const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+    if (session) session.type = 'playback';
     ctx = new AudioContext({ latencyHint: 'interactive' });
     synth = new Synth(ctx);
   }

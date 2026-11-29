@@ -53,7 +53,7 @@ export class Keyboard {
       }
       const label = document.createElement('span');
       label.className = 'label';
-      label.textContent = pitchClassName(m) === 'C' ? midiToName(m) : pitchClassName(m);
+      label.dataset.label = pitchClassName(m) === 'C' ? midiToName(m) : pitchClassName(m);
       k.append(label);
       this.bindPointer(k, m);
       this.el.append(k);

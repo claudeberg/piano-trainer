@@ -1,4 +1,5 @@
-// Blocks page zoom so pinches and quick double taps while playing don't zoom.
+// Blocks page zoom, the text-selection loupe and the long-press menu, so
+// pinches, quick double taps and held keys while playing do nothing but play.
 //
 // iOS Safari has ignored user-scalable=no and maximum-scale since iOS 10, so
 // the viewport meta tag alone only works on Android.
@@ -28,6 +29,10 @@ export function disableZoom(target: EventTarget = document): void {
     const el = e.target as Element | null;
     if (!el?.closest?.(CONTROLS)) e.preventDefault();
   }, opts);
+  // Selection loupe and long-press menu: tap + long press starts a selection
+  // that CSS cannot stop (https://bugs.webkit.org/show_bug.cgi?id=296492).
+  target.addEventListener('selectstart', block, opts);
+  target.addEventListener('contextmenu', block, opts);
   for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
     target.addEventListener(type, block, opts);
   }
