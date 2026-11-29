@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <!-- "Add to Home Screen" on iPad opens full screen without Safari's toolbars. -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Piano Trainer" />
+    <meta name="theme-color" content="#14161c" />
+    <title>Piano Trainer</title>
+  </head>
+  <body>
+    <header class="bar">
+      <select id="song" aria-label="Song"></select>
+      <button id="restart" type="button">Restart</button>
+      <label class="toggle"><input id="octave" type="checkbox" /> Any octave</label>
+      <button id="mic" type="button" aria-pressed="false">🎤 Listen to piano</button>
+    </header>
+
+    <main>
+      <section class="prompt">
+        <div id="strip" class="strip" aria-live="polite"></div>
+        <div class="stats"><span id="progress"></span><span id="mistakes"></span></div>
+      </section>
+
+      <section id="micstatus" class="micstatus" hidden>
+        <span id="heard" class="heard">—</span>
+        <div class="meter" aria-hidden="true"><div id="level" class="level"></div><div id="gate" class="gate"></div></div>
+      </section>
+
+      <p id="error" class="error" hidden></p>
+
+      <div id="done" class="done" hidden>
+        <p id="doneText"></p>
+        <button id="again" type="button">Play again</button>
+      </div>
+    </main>
+
+    <footer id="kbd" class="kbd-wrap"></footer>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
