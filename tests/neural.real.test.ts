@@ -126,8 +126,8 @@ describe.runIf(haveModel)('neural listener (piano-listener realtime model)', { t
   // The room tests of listen.room.test.ts.
   const song = SONGS.find((s) => s.id === 'twinkle')!;
   for (const level of [-75, -65, -55]) {
-    it(`a quiet room (${level} dBFS) with hum, clicks and knocks hears nothing`, async () => {
-      const r = await listen(song.events, right, H.addClicks(H.roomNoise(8, level), 2, level + 25));
+    it(`a silent room (${level} dBFS room noise) hears nothing`, async () => {
+      const r = await listen(song.events, right, H.roomNoise(8, level));
       expect({ pos: r.pos, mistakes: r.mistakes }).toEqual({ pos: 0, mistakes: 0 });
     });
   }

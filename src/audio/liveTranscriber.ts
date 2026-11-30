@@ -72,7 +72,7 @@ export class LiveTranscriber {
   private noiseH = 0;
 
   constructor(private readonly dict: NoteDictionary = new NoteDictionary()) {
-    this.listener = new Listener(dict, false); // no noise-share rule: see MAX_NOISE_SHARE
+    this.listener = new Listener(dict);
   }
 
   /** Seconds of audio received. */
