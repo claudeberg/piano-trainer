@@ -169,6 +169,25 @@ interface Voice {
   bend: number;
   /** Context time after which the note is inaudible if not released (Infinity: sounds until released). */
   until: number;
+  /** Synthesised note: its envelope, so a release starts from the level it is at (see envelopeAt). */
+  env?: Envelope;
+}
+
+/** A synthesised note's gain schedule: linear attack to `peak`, then exponential decay towards `peak * sustain`. */
+export interface Envelope { t0: number; attackS: number; peak: number; sustain: number; decayTauS: number }
+
+/**
+ * Gain of an envelope at context time t, worked out from its schedule. A
+ * release starts from this, not from AudioParam.value: that is only the value
+ * at the last rendered block, and a browser that does not keep it up to date
+ * with automation would make the release start from a wrong level (a jump: a pop).
+ */
+export function envelopeAt(e: Envelope, t: number): number {
+  const dt = t - e.t0;
+  if (dt <= 0) return 0;
+  if (dt < e.attackS) return e.peak * (dt / e.attackS);
+  const floor = e.peak * e.sustain;
+  return floor + (e.peak - floor) * Math.exp(-(dt - e.attackS) / e.decayTauS);
 }
 /** Time constant of pitch-bend changes: follows the finger without zipper noise (s). */
 const BEND_TAU_S = 0.01;
@@ -261,7 +280,8 @@ export class Synth {
     osc.start(t);
     osc.stop(t + len);
 
-    this.voices.set(midi, { gain, osc, sustaining: holds, release: snd.releaseTauS, bend: 0, until: holds ? Infinity : t + len });
+    const env: Envelope = { t0: t, attackS: snd.attackS, peak, sustain: snd.sustain, decayTauS: snd.decayTauS };
+    this.voices.set(midi, { gain, osc, sustaining: holds, release: snd.releaseTauS, bend: 0, until: holds ? Infinity : t + len, env });
     if (!holds) this.quietAt = Math.max(this.quietAt, t + len); // holding: counted while held, then from release
   }
 
@@ -330,7 +350,8 @@ export class Synth {
     this.voices.delete(midi);
     const t = this.ctx.currentTime;
     v.gain.gain.cancelScheduledValues(t);
-    v.gain.gain.setValueAtTime(v.gain.gain.value, t);
+    // Synthesised: from the envelope's level now; recorded piano: its gain is constant.
+    v.gain.gain.setValueAtTime(v.env ? envelopeAt(v.env, t) : v.gain.gain.value, t);
     v.gain.gain.setTargetAtTime(0, t, v.release);
     const end = t + 5 * v.release;
     try { v.osc.stop(end); } catch { /* already stopped */ }

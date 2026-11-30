@@ -123,7 +123,10 @@ export class InstrumentPanel {
       this.delBtn,
       button('Done', 'Close the instrument builder', () => h.done(), 'primary'));
 
-    // Harmonic drawbars: drag up/down on a bar, or across bars to draw the mix.
+    // Harmonic drawbars, sized for fingers: a full-width row of bars. A finger
+    // sets the bar it touched to its height and stays on that bar wherever it
+    // slides, so a neighbour cannot change by accident; several fingers can each
+    // set one. Each bar shows its level.
     this.harm = document.createElement('div');
     this.harm.className = 'ib-harm';
     const harmLabel = document.createElement('span');
@@ -131,23 +134,30 @@ export class InstrumentPanel {
     harmLabel.textContent = 'Harmonics';
     const barsEl = document.createElement('div');
     barsEl.className = 'ib-bars';
-    barsEl.setAttribute('aria-label', 'Harmonics: drag the bars');
     for (let i = 0; i < HARMONICS; i++) {
       const b = document.createElement('div');
       b.className = 'ib-bar';
       b.dataset.n = String(i + 1);
-      b.append(document.createElement('div'));
+      b.setAttribute('role', 'slider');
+      b.setAttribute('aria-label', `Harmonic ${i + 1}`);
+      b.setAttribute('aria-valuemin', '0');
+      b.setAttribute('aria-valuemax', '100');
+      const fill = document.createElement('div');
+      fill.className = 'ib-fill';
+      const val = document.createElement('span');
+      val.className = 'ib-val';
+      b.append(fill, val);
       barsEl.append(b);
       this.bars.push(b);
     }
-    let dragging: number | null = null;
-    const setAt = (x: number, y: number) => {
-      const r = barsEl.getBoundingClientRect();
-      const i = Math.floor(((x - r.left) / r.width) * HARMONICS);
-      if (i < 0 || i >= HARMONICS) return;
+    /** Which bar each finger is on. */
+    const fingers = new Map<number, number>();
+    const setBar = (i: number, y: number) => {
+      const r = this.bars[i].getBoundingClientRect();
       const v = Math.round(Math.max(0, Math.min(1, (r.bottom - y) / r.height)) * 100) / 100;
       const hs = [...this.def.harmonics];
       while (hs.length < HARMONICS) hs.push(0);
+      if (hs[i] === v) return;
       hs[i] = v;
       if (!hs.some((x) => x > 0)) return; // all silent: not a sound
       while (hs.length > 1 && hs[hs.length - 1] === 0) hs.pop();
@@ -156,9 +166,19 @@ export class InstrumentPanel {
       this.changed();
     };
     bindPointers(barsEl, {
-      down: (e) => { e.preventDefault(); if (dragging === null) { dragging = e.pointerId; setAt(e.clientX, e.clientY); } },
-      move: (e) => { if (dragging === e.pointerId) setAt(e.clientX, e.clientY); },
-      up: (e) => { if (dragging === e.pointerId) dragging = null; },
+      down: (e) => {
+        const bar = (e.target as HTMLElement | null)?.closest<HTMLElement>('.ib-bar');
+        if (!bar) return;
+        e.preventDefault();
+        const i = this.bars.indexOf(bar);
+        fingers.set(e.pointerId, i);
+        setBar(i, e.clientY);
+      },
+      move: (e) => {
+        const i = fingers.get(e.pointerId);
+        if (i !== undefined) setBar(i, e.clientY);
+      },
+      up: (e) => { fingers.delete(e.pointerId); },
     });
     this.harm.append(harmLabel, barsEl);
 
@@ -269,7 +289,10 @@ export class InstrumentPanel {
 
   private drawBars(): void {
     this.bars.forEach((b, i) => {
-      (b.firstChild as HTMLElement).style.height = `${(this.def.harmonics[i] ?? 0) * 100}%`;
+      const v = this.def.harmonics[i] ?? 0;
+      (b.firstChild as HTMLElement).style.height = `${v * 100}%`;
+      (b.lastChild as HTMLElement).textContent = v ? String(Math.round(v * 100)) : '';
+      b.setAttribute('aria-valuenow', String(Math.round(v * 100)));
     });
   }
 }
