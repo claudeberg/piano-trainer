@@ -17,12 +17,13 @@ const COLOURS = {
 /** Bars visible above the keyboard. */
 const VISIBLE_BARS = 2;
 /**
- * Playing ahead of tempo leaves the display behind the current step. Up to
- * MAX_LAG_S seconds of music behind (or the lead-in), it rolls at tempo; beyond that it
- * adds CATCH_UP_PER_S x the excess (beats/s per beat), so the excess decays
- * with a ~1/CATCH_UP_PER_S s time constant. Speed is continuous: no jumps.
+ * When a step is played, the display rolls at tempo over the distance to the
+ * next step (the played step's length, rests included: a 2-beat note takes
+ * 2 beats). Only distance beyond that, left over because the player played
+ * before the notes arrived, is caught up: CATCH_UP_PER_S x the excess is
+ * added to the speed (beats/s per beat), so the excess decays with a
+ * ~1/CATCH_UP_PER_S s time constant. Speed is continuous: no jumps.
  */
-const MAX_LAG_S = 1;
 const CATCH_UP_PER_S = 4;
 /** Bars of empty lead-in before the first note, so the song rolls in. */
 const LEAD_IN_BARS = 1;
@@ -38,7 +39,7 @@ export class FallingNotes {
   private beatsPerS = 80 / 60;
   private beat = 0;        // displayed position, in beats
   private target = 0;      // start of the current step: the display never passes it
-  /** Beats the display may trail the step while still rolling at plain tempo (grows to cover a lead-in). */
+  /** Beats the display may trail the step while rolling at plain tempo: the step's length, or the lead-in. */
   private allowedLag = 0;
   private current = new Set<NoteEvent>();
   private played = new Set<number>();
@@ -78,11 +79,13 @@ export class FallingNotes {
     this.current = new Set(stepEvents);
     this.played = new Set(played);
     // Back to an earlier step (restart): roll in again from a lead-in.
+    // Same step (re-render, part of a chord played): nothing changes.
     const back = startBeat < this.target - 1e-6;
     const forward = startBeat > this.target + 1e-6;
+    const span = startBeat - this.target;
     this.target = startBeat;
     if (back) this.leadIn();
-    else if (forward) this.allowedLag = this.beatsPerS * MAX_LAG_S; // same step (re-render, partial chord): keep the lead-in
+    else if (forward) this.allowedLag = span;
     this.kick();
   }
 
@@ -158,9 +161,7 @@ export class FallingNotes {
  * Advance the display position by dt seconds towards `target` (never past
  * it): at tempo, or faster when far behind so it catches up without a jump.
  */
-export function rollTowards(
-  beat: number, target: number, beatsPerS: number, dt: number, allowedLag = beatsPerS * MAX_LAG_S,
-): number {
+export function rollTowards(beat: number, target: number, beatsPerS: number, dt: number, allowedLag: number): number {
   const gap = target - beat;
   if (gap <= 0) return target;
   const speed = beatsPerS + Math.max(0, gap - allowedLag) * CATCH_UP_PER_S;
