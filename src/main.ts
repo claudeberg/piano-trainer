@@ -21,7 +21,7 @@ import { Listener } from './audio/listener';
 import { NoteDictionary } from './audio/nmf';
 import { SAMPLE_RATE } from './audio/spectrum';
 import { WaitDriver, CalibrationDriver, type DriverMove } from './audio/waitDriver';
-import { loadSettings, saveSettings, loadTemplates, saveTemplates, handsOf, type HandChoice } from './settings';
+import { loadSettings, saveSettings, loadTemplates, saveTemplates, handsOf, type HandChoice, type RecordSource } from './settings';
 import { disableZoom } from './ui/noZoom';
 import { EditorPanel } from './ui/editorPanel';
 import type { LiveEvent } from './audio/liveTranscriber';
@@ -35,6 +35,8 @@ const listenBtn = $<HTMLButtonElement>('listen');
 const calBtn = $<HTMLButtonElement>('calibrate');
 const recBtn = $<HTMLButtonElement>('record');
 const handBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-hands]')];
+/** Screen | Piano: one choice, shown in the practice header and in the editor. */
+const recSrcBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-rec]')];
 /** Tempo of songs made by recording: the MIDI default, so a beat is 0.5 s. */
 const RECORDING_BPM = 120;
 
@@ -414,7 +416,7 @@ async function setMode(m: Mode): Promise<void> {
 }
 
 // ---- recording: live in the editor, from the screen keys and the piano ----
-/** Record: a new song opens in the editor and records whatever is played, on screen or on the piano. */
+/** Record: a new song opens in the editor and records what is played, on screen or on the piano (Screen | Piano). */
 function record(): void {
   openEditor(newSongFrom([], RECORDING_BPM));
   editor.startRecording();
@@ -480,6 +482,7 @@ const editor = new EditorPanel({
   error: showError,
   listen: startListening,
   stopListening,
+  recordSource: () => settings.recSource,
 });
 
 function openEditor(u: UserSong): void {
@@ -534,6 +537,15 @@ $('again').addEventListener('click', restart);
 listenBtn.addEventListener('click', () => void setMode(mode === 'listen' ? 'idle' : 'listen'));
 calBtn.addEventListener('click', () => void setMode(mode === 'calibrate' ? 'idle' : 'calibrate'));
 recBtn.addEventListener('click', record);
+function showRecSource(): void {
+  for (const b of recSrcBtns) b.setAttribute('aria-checked', String(b.dataset.rec === settings.recSource));
+}
+recSrcBtns.forEach((b) => b.addEventListener('click', () => {
+  settings.recSource = b.dataset.rec as RecordSource;
+  saveSettings(settings);
+  showRecSource();
+}));
+showRecSource();
 timingBtn.addEventListener('click', () => {
   if (timingPanel.el.hidden) {
     timingPanel.show({ timing: settings.timing, marks: settings.timingMarks });

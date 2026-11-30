@@ -27,7 +27,11 @@
       <button id="keys" type="button" aria-pressed="false">Keys</button>
       <button id="listen" type="button" aria-pressed="false" class="push-right">🎤 Listen</button>
       <button id="calibrate" type="button" aria-pressed="false">Calibrate</button>
-      <button id="record" type="button" title="Record what you play, on screen or on the piano, into a new song">● Record</button>
+      <button id="record" type="button" title="Record what you play into a new song">● Record</button>
+      <div class="seg" role="radiogroup" aria-label="Record from">
+        <button type="button" data-rec="keys" role="radio" title="Record the on-screen keyboard">Screen</button>
+        <button type="button" data-rec="mic" role="radio" title="Record a real piano through the microphone">Piano</button>
+      </div>
     </header>
 
     <header class="bar editor">
@@ -46,14 +50,15 @@
 
     <section class="edtools editor">
       <button id="edPlay" type="button" title="Hear the song from the green line (space)">▶ Playback</button>
-      <button id="edRec" type="button" aria-pressed="false" title="Record the keys you play at the green line (R)">● Record</button>
+      <button id="edRec" type="button" aria-pressed="false" title="Record what you play at the green line (R)">● Record</button>
+      <div class="seg" role="radiogroup" aria-label="Record from">
+        <button type="button" data-rec="keys" role="radio" title="Record the on-screen keyboard">Screen</button>
+        <button type="button" data-rec="mic" role="radio" title="Record a real piano through the microphone">Piano</button>
+      </div>
       <span class="sep"></span>
       <label class="field">Snap <select id="edGrid"></select></label>
       <label class="field">Length <select id="edLen"></select></label>
       <button id="edRest" type="button" title="Move the green line on by one note length">Rest</button>
-      <span class="sep"></span>
-      <button id="edMulti" type="button" aria-pressed="false" title="Tap notes to add or remove them from the selection">Multi</button>
-      <button id="edAll" type="button" title="⌘A">All</button>
       <span class="sep"></span>
       <button id="edCut" type="button" data-sel>Cut</button>
       <button id="edCopy" type="button" data-sel>Copy</button>
@@ -63,6 +68,9 @@
     </section>
 
     <section class="edtools editor">
+      <button id="edMulti" type="button" aria-pressed="false" title="Tap notes to add or remove them from the selection">Multi</button>
+      <button id="edAll" type="button" title="⌘A">All</button>
+      <span class="sep"></span>
       <button id="edOctDown" type="button" data-sel title="⇧←">−8va</button>
       <button id="edDown" type="button" data-sel title="←">−1</button>
       <button id="edUp" type="button" data-sel title="→">+1</button>
