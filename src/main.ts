@@ -181,6 +181,31 @@ bindPointers(falling.el, {
     render();
   },
 });
+
+// Scroll wheel / two-finger trackpad scroll on the notes moves through the
+// song like the editor's piano roll (same direction and scale); practice
+// continues from the notes at the keys once scrolling stops.
+/** Quiet time (ms) after the last wheel event that ends a scroll. */
+const WHEEL_END_MS = 200;
+/** CSS px per line when the browser reports wheel deltas in lines. */
+const WHEEL_LINE_PX = 16;
+let wheelTimer = 0;
+falling.el.addEventListener('wheel', (e) => {
+  if (e.ctrlKey) return; // pinch: handled (blocked) by disableZoom
+  e.preventDefault();
+  if (scrub) return; // a finger is already dragging
+  if (!wheelTimer) conductor.scrubStart();
+  clearTimeout(wheelTimer);
+  const dy = e.deltaMode === 1 ? e.deltaY * WHEEL_LINE_PX : e.deltaY;
+  conductor.scrubTo(conductor.beat - dy * falling.beatsPerPx);
+  falling.draw(conductor.beat);
+  wheelTimer = window.setTimeout(() => {
+    wheelTimer = 0;
+    conductor.scrubEnd();
+    makeDriver();
+    render();
+  }, WHEEL_END_MS);
+}, { passive: false });
 const keyboard = new Keyboard(
   (midi) => {
     audio().synth.noteOn(midi);
