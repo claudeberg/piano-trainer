@@ -197,8 +197,13 @@ function countHeldEarly(): void {
   }
 }
 
+/** Pending end of the sound picker's preview note (middle C), cancelled when that key is played. */
+let previewEnd = 0;
+const PREVIEW_MIDI = 60;
+
 const keyboard = new Keyboard(
   (midi) => {
+    if (midi === PREVIEW_MIDI) clearTimeout(previewEnd); // the key now owns the note: don't cut it off
     audio().synth.noteOn(midi);
     if (editor.active) editor.keyDown(midi);
     else {
@@ -212,6 +217,7 @@ const keyboard = new Keyboard(
     engine.current?.noteOff(midi);
     editor.keyUp(midi);
   },
+  (midi, semitones) => engine.current?.bend(midi, semitones),
 );
 $('kbd').append(keyboard.el);
 
@@ -591,8 +597,9 @@ soundSel.addEventListener('change', () => {
   engine.setSound(settings.sound);
   const s = audio().synth;
   // Let the new sound be heard: middle C for half a second.
-  s.noteOn(60);
-  window.setTimeout(() => s.noteOff(60), 500);
+  s.noteOn(PREVIEW_MIDI);
+  clearTimeout(previewEnd);
+  previewEnd = window.setTimeout(() => s.noteOff(PREVIEW_MIDI), 500);
 });
 
 songSel.addEventListener('change', () => selectSong(songSel.value));
