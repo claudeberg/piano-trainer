@@ -7,6 +7,7 @@
   --left: #f2a03d;    /* left hand */
   --ok: #2fbf71;
   --bad: #e5484d;
+  --press: #1cc8e8;   /* a key down or heard, not judged: as strong as --ok/--bad */
   color-scheme: dark;
 }
 
@@ -186,8 +187,8 @@ body:not(.editing) .roll { display: none; }
 .key.black .label { visibility: hidden; font-size: 11px; }
 .key.middle-c .label { font-weight: 700; color: var(--right); }
 
-.key.white.down { background: #d8dbe2; }
-.key.black.down { background: #333; }
+.key.down { background: var(--press); }
+.key.down .label { visibility: visible; color: #111; }
 
 .key.target.hand-R { background: var(--right) !important; }
 .key.target.hand-L { background: var(--left) !important; }
@@ -197,7 +198,7 @@ body:not(.editing) .roll { display: none; }
 .key.wrong { background: var(--bad) !important; }
 .key.correct .label, .key.wrong .label { visibility: visible; color: #fff; }
 /* A note heard through the microphone that did not count (already played, too early, ...). */
-.key.heard { background: #9aa6bd !important; }
+.key.heard { background: var(--press) !important; }
 .key.heard .label { visibility: visible; color: #111; }
 /* Timing marks: right note outside the timing window. */
 .key.early { background: #e6c229 !important; }
