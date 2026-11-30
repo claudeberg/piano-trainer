@@ -1,5 +1,7 @@
 # Piano Trainer
 
+**Open the app: https://claudeberg.github.io/piano-trainer/**
+
 Wait-mode piano practice for iPad (works in any modern browser). Notes fall
 towards the keyboard, one bar per note above its key (right hand blue, left
 hand orange). The song waits until the notes resting on the keyboard are
