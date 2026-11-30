@@ -19,10 +19,14 @@ const RETRY_MS = 300;
  * All audio for the visit: the synth and the microphone, handled the way
  * Safari's audio session is meant to be used.
  *
- * - One AudioContext for sound and microphone, made on the first touch and
- *   kept. It is never closed or replaced while it works: an interrupted
- *   (screen lock, call) or suspended context is resumed on the next touch and
- *   when the page is visible again, and replaced only if resume() fails.
+ * - Two AudioContexts, each made once and kept: one for sound (made on the
+ *   first touch) and one for the microphone (made on its first use). Capture
+ *   on the context that plays left Safari's output ~1 s behind the key press
+ *   (WebKit bug 221334: the output write-ahead is fixed when the context
+ *   starts playing; reported again after the two were merged). Neither is
+ *   closed or replaced while it works: an interrupted (screen lock, call) or
+ *   suspended context is resumed on the next touch and when the page is
+ *   visible again, and replaced only if resume() fails.
  * - Audio session type (iOS 17+ API), iPhone/iPad only, changed at most once:
  *   "playback" from the start, so the silent switch does not mute the keys
  *   (the default "auto" plays Web Audio on the ambient channel), then
@@ -40,6 +44,8 @@ export class AudioEngine {
   private ctx: AudioContext | null = null;
   private synth: Synth | null = null;
   private mic: MicCapture | null = null;
+  /** The microphone's own context (see above). */
+  private micCtx: AudioContext | null = null;
   /** Session is play-and-record (the microphone has been used this visit). */
   private capture = false;
   /** resume() failed: the next use builds a fresh context. */
@@ -49,14 +55,16 @@ export class AudioEngine {
     // Start audio on the first touch anywhere (Safari starts audio only in a
     // gesture), not on the first note: starting takes a moment on iOS.
     document.addEventListener('pointerdown', () => { this.get(); }, { capture: true });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden && this.ctx) this.resume(this.ctx); });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) return;
+      if (this.ctx) this.resume(this.ctx);
+      if (this.micCtx) void this.micCtx.resume().catch(() => { /* rebuilt on next capture */ });
+    });
   }
 
   /** The context and synth, made if needed; call from a user gesture the first time. */
   get(): { ctx: AudioContext; synth: Synth } {
     if (this.ctx && (this.broken || this.ctx.state === 'closed')) {
-      this.mic?.stop();
-      this.mic = null; // bound to the old context
       void this.ctx.close().catch(() => { /* already closed */ });
       this.ctx = null;
       this.synth = null;
@@ -83,11 +91,21 @@ export class AudioEngine {
   get micRunning(): boolean { return this.mic?.running ?? false; }
 
   /** Start capturing (from a user gesture). Resolves the sample rate; throws if refused. */
-  async startMic(): Promise<number> {
+  async startMic(fresh = false): Promise<number> {
     this.capture = true;
     this.prepareCapture();
-    const { ctx } = this.get();
-    if (ctx.state !== 'running') await ctx.resume();
+    this.get(); // sound first: it must exist for key presses
+    if (this.micCtx && this.micCtx.state === 'closed') { this.micCtx = null; this.mic = null; }
+    this.micCtx ??= new AudioContext();
+    const ctx = this.micCtx;
+    if (ctx.state !== 'running') {
+      try { await ctx.resume(); } catch (e) { // could not resume: one try with a fresh one
+        if (fresh) throw e;
+        void ctx.close().catch(() => { /* already closed */ });
+        this.micCtx = null; this.mic = null;
+        return this.startMic(true);
+      }
+    }
     this.mic ??= new MicCapture(ctx, this.onChunk);
     try {
       await this.mic.start();
