@@ -119,6 +119,9 @@ itself, without the song, and reports a strike about 165 ms after it happens
   complete a chord containing it, but never counts as a mistake nor plays the
   next step. Otherwise every heard note counts (no neighbourhood or octave
   rules, which the built-in listener needs for NMF).
+- Recording keeps such notes: on the real Liszt recording 119 of 128 were
+  real keys, and the model's onset probability does not tell the 9 ghosts
+  apart; dropping them all lowered its onset F1 from 0.90 to 0.76.
 - Calibration does not apply (no templates): **Calibrate** is hidden.
 - Recorded notes get velocity 80 (the model reports no loudness).
 

@@ -1,6 +1,7 @@
 import type { NoteOnset } from './noteDetector';
 import type { PracticeSession, PlayResult } from '../practice';
 import type { Timing } from '../timing';
+import { ghostOf } from './neural/ghosts';
 
 /**
  * Score-informed wait mode: decides which notes to model each frame and turns
@@ -38,8 +39,8 @@ import type { Timing } from '../timing';
  * itself and reports no gain share) the neighbourhood and octave rules are
  * off: they make up for NMF splitting one note's energy, and would hide a
  * neighbouring key played with the right one and credit an upper octave that
- * was not played. Instead, an onset at an OVERTONE interval above a note heard
- * up to GHOST_S before it is taken as a possible ghost of that note: it may
+ * was not played. Instead, an onset that may be an overtone ghost of a note
+ * heard just before it (neural/ghosts.ts) is treated as one: it may
  * credit a note of the step that note was heard in (a chord with an octave),
  * but it never counts as a mistake and never credits a later step (else the
  * ghost of E4 takes the following E5, and the real E5 is then wrong). A wrong
@@ -51,15 +52,6 @@ const MISTAKE_OFFSETS = [-2, -1, 1, 2];
 export const CREDIT_GAIN = 0.08;
 export const WRONG_GAIN = 0.2;
 const RELATED = new Set([0, 12, 19, 24]);
-/**
- * Exact mode: an onset this many semitones above another onset of the same
- * moment is not counted as a mistake. Measured (tests/neural.real.test.ts):
- * every false wrong note on the Salamander renders was such a ghost: an
- * octave above a played C4, D4, E4 or G4, in the same hop (32 ms) or the next;
- * through the small-speaker simulation also C4 two hops (60 ms) after C3.
- */
-const OVERTONES = new Set([12, 19, 24]);
-const GHOST_S = 0.1;
 const NEIGHBOUR = 2;
 /** Onsets this close in time (s) belong to the same strike. */
 const SAME_ONSET_S = 0.03;
@@ -121,10 +113,10 @@ export class WaitDriver {
       const s = this.session;
       if (s.finished) break;
       if (this.exact) {
-        const ghostOf = this.heard.find((x) => o.t - x.t <= GHOST_S && o.t >= x.t && OVERTONES.has(o.midi - x.midi));
+        const ghost = ghostOf(this.heard, o);
         this.heard.push({ midi: o.midi, t: o.t, pos: s.position });
-        if (ghostOf) {
-          if (ghostOf.pos === s.position && s.remaining.includes(o.midi)) {
+        if (ghost) {
+          if (ghost.pos === s.position && s.remaining.includes(o.midi)) {
             play(o.midi, o.t);
             this.credited.push({ midi: o.midi, t: o.t });
           }
