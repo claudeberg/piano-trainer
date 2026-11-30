@@ -14,7 +14,7 @@ import { RangePicker } from './ui/rangePicker';
 import { TimingPanel } from './ui/timingPanel';
 import { Conductor } from './timing';
 import { midiToName } from './music/notes';
-import { Synth } from './audio/synth';
+import { Synth, SOUNDS, type SoundId } from './audio/synth';
 import { MicCapture } from './audio/capture';
 import { StreamResampler } from './audio/resample';
 import { Listener } from './audio/listener';
@@ -93,6 +93,7 @@ function audio(): { ctx: AudioContext; synth: Synth } {
     setAudioSession('playback');
     ctx = new AudioContext({ latencyHint: 'interactive' });
     synth = new Synth(ctx);
+    synth.setSound(settings.sound);
   }
   if (ctx.state !== 'running') void ctx.resume();
   return { ctx, synth: synth! };
@@ -547,6 +548,19 @@ function showError(msg: string | null): void {
 
 // ---- wiring ----
 octaveBox.checked = settings.ignoreOctave;
+
+const soundSel = $<HTMLSelectElement>('sound');
+for (const [id, s] of Object.entries(SOUNDS)) soundSel.add(new Option(s.name, id));
+soundSel.value = settings.sound;
+soundSel.addEventListener('change', () => {
+  settings.sound = soundSel.value as SoundId;
+  saveSettings(settings);
+  const s = audio().synth;
+  s.setSound(settings.sound);
+  // Let the new sound be heard: middle C for half a second.
+  s.noteOn(60);
+  window.setTimeout(() => s.noteOff(60), 500);
+});
 
 songSel.addEventListener('change', () => selectSong(songSel.value));
 handBtns.forEach((b) => b.addEventListener('click', () => {

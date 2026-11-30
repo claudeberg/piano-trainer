@@ -11,27 +11,90 @@ import { midiToFreq } from '../music/notes';
 // songs, both hands (synth rendered offline, -70 dBFS noise): old voice 29/42
 // Twinkle, 36/62 Ode, 18/47 Für Elise steps; this voice every step of every
 // song, 0-1 false mistakes, and 0 through a 250 Hz high-pass (small speaker).
-const ATTACK_S = 0.005;
-const DECAY_TAU_S = 0.45;   // time constant of the natural decay while held
-const RELEASE_TAU_S = 0.08; // time constant after the key is lifted
-const MAX_LEN_S = 3;        // voice is stopped after this regardless
 const PEAK_AT_100 = 0.2;    // per-voice peak gain at velocity 100; a 4-note chord stays under 1.0
 const VELOCITY_REF = 100;   // the default velocity (touch keys)
-/**
- * Harmonic amplitudes 1..16 (fundamental = 1): a strong 2nd-4th harmonic and a
- * steady roll-off, a rough piano-like envelope (assumed, not fitted to a
- * recording); Web Audio band-limits each note below Nyquist itself.
- */
-const HARMONICS = [1, 0.7, 0.5, 0.45, 0.3, 0.25, 0.2, 0.15, 0.12, 0.1, 0.08, 0.06, 0.05, 0.04, 0.03, 0.02];
+/** A held note of a sustaining sound is stopped after this regardless (s). */
+const MAX_HELD_S = 30;
 
-interface Voice { gain: GainNode; osc: OscillatorNode; }
+/**
+ * A sound: harmonic amplitudes (1..n, fundamental = 1) and an envelope.
+ * Decaying sounds fade while held (decayTauS); sustaining ones settle at
+ * `sustain` x peak until released. All values are by ear, not fitted to
+ * recordings of the instruments.
+ */
+export interface SoundDef {
+  name: string;
+  harmonics: number[];
+  attackS: number;
+  /** Time constant of the fall towards the sustain level while held. */
+  decayTauS: number;
+  /** Level held after the decay, 0..1 of peak (0: the note dies away). */
+  sustain: number;
+  /** Time constant after the key is lifted. */
+  releaseTauS: number;
+  /** Loudness relative to the piano at the same velocity (sustaining sounds are kept quieter). */
+  level: number;
+}
+
+export const SOUNDS = {
+  /**
+   * Strong 2nd-4th harmonic and a steady roll-off. The harmonics matter for
+   * listening, not only for sound: the old voice (a sine plus a quiet triangle
+   * an octave up) was almost pure fundamental. Low pure sines cannot be told
+   * from their neighbours at the detector's resolution (semitones at C3 are
+   * ~8 Hz apart, FFT bins 10.8 Hz), and small speakers drop the fundamental
+   * altogether. Measured with the app's own detector on all 7 songs, both
+   * hands (synth rendered offline, -70 dBFS noise): old voice 29/42 Twinkle,
+   * 36/62 Ode, 18/47 Für Elise steps; this voice every step of every song,
+   * 0-1 false mistakes, and 0 through a 250 Hz high-pass (small speaker).
+   */
+  piano: {
+    name: 'Piano',
+    harmonics: [1, 0.7, 0.5, 0.45, 0.3, 0.25, 0.2, 0.15, 0.12, 0.1, 0.08, 0.06, 0.05, 0.04, 0.03, 0.02],
+    attackS: 0.005, decayTauS: 0.45, sustain: 0, releaseTauS: 0.08, level: 1,
+  },
+  /** Mellow, bell-like: mostly fundamental with a bright 3rd and a little 2nd; rings longer. */
+  epiano: {
+    name: 'Electric piano',
+    harmonics: [1, 0.25, 0.35, 0.08, 0.05, 0.03, 0.02],
+    attackS: 0.004, decayTauS: 0.9, sustain: 0, releaseTauS: 0.12, level: 1,
+  },
+  /** Drawbar-style: octave, twelfth and fifteenth strong; holds at full level while the key is down. */
+  organ: {
+    name: 'Organ',
+    harmonics: [1, 0.9, 0.6, 0.7, 0, 0.4, 0, 0.45, 0, 0, 0, 0.2],
+    attackS: 0.01, decayTauS: 0.1, sustain: 1, releaseTauS: 0.04, level: 0.55,
+  },
+  /** Sawtooth-like (1/n) with a slow swell and release. */
+  strings: {
+    name: 'Strings',
+    harmonics: Array.from({ length: 16 }, (_, i) => 1 / (i + 1)),
+    attackS: 0.12, decayTauS: 0.6, sustain: 0.75, releaseTauS: 0.35, level: 0.6,
+  },
+  /** Bright and plucked: high harmonics nearly as strong as the low ones, quick decay. */
+  harpsichord: {
+    name: 'Harpsichord',
+    harmonics: [1, 0.8, 0.9, 0.7, 0.75, 0.6, 0.55, 0.5, 0.45, 0.4, 0.35, 0.3, 0.25, 0.2, 0.18, 0.15],
+    attackS: 0.002, decayTauS: 0.35, sustain: 0, releaseTauS: 0.05, level: 1,
+  },
+} satisfies Record<string, SoundDef>;
+
+export type SoundId = keyof typeof SOUNDS;
+export const DEFAULT_SOUND: SoundId = 'piano';
+
+export function isSoundId(v: unknown): v is SoundId {
+  return typeof v === 'string' && Object.prototype.hasOwnProperty.call(SOUNDS, v);
+}
+
+interface Voice { gain: GainNode; osc: OscillatorNode; sustaining: boolean; release: number }
 
 export class Synth {
   private voices = new Map<number, Voice>();
   private out: GainNode;
   /** AudioContext time after which no voice is audible. */
   private quietAt = 0;
-  private readonly wave: PeriodicWave;
+  private sound: SoundDef = SOUNDS[DEFAULT_SOUND];
+  private wave!: PeriodicWave;
 
   constructor(private readonly ctx: AudioContext) {
     this.out = ctx.createGain();
@@ -41,14 +104,23 @@ export class Synth {
     this.out.gain.setValueAtTime(0, ctx.currentTime);
     this.out.gain.setTargetAtTime(1, ctx.currentTime, 0.015);
     this.out.connect(ctx.destination);
-    const imag = new Float32Array(HARMONICS.length + 1);
-    HARMONICS.forEach((a, i) => (imag[i + 1] = a)); // sine terms; index 0 is DC
-    this.wave = ctx.createPeriodicWave(new Float32Array(imag.length), imag); // normalised to peak 1
+    this.setSound(DEFAULT_SOUND);
+  }
+
+  /** Sound for notes started from now on (sounding notes keep theirs). */
+  setSound(id: SoundId): void {
+    this.sound = SOUNDS[id];
+    const h = this.sound.harmonics;
+    const imag = new Float32Array(h.length + 1);
+    h.forEach((a, i) => (imag[i + 1] = a)); // sine terms; index 0 is DC
+    this.wave = this.ctx.createPeriodicWave(new Float32Array(imag.length), imag); // normalised to peak 1
   }
 
   /** True while any voice may still be audible (used to mute the mic against our own sound). */
   isSounding(): boolean {
-    return this.ctx.currentTime < this.quietAt;
+    if (this.ctx.currentTime < this.quietAt) return true;
+    for (const v of this.voices.values()) if (v.sustaining) return true; // held organ/strings note
+    return false;
   }
 
   /**
@@ -57,13 +129,14 @@ export class Synth {
    */
   noteOn(midi: number, velocity = VELOCITY_REF): void {
     this.noteOff(midi);
-    const peak = PEAK_AT_100 * (velocity / VELOCITY_REF) ** 2;
+    const snd = this.sound;
+    const peak = PEAK_AT_100 * snd.level * (velocity / VELOCITY_REF) ** 2;
     const t = this.ctx.currentTime;
     const f = midiToFreq(midi);
     const gain = this.ctx.createGain();
     gain.gain.setValueAtTime(0, t);
-    gain.gain.linearRampToValueAtTime(peak, t + ATTACK_S);
-    gain.gain.setTargetAtTime(0, t + ATTACK_S, DECAY_TAU_S);
+    gain.gain.linearRampToValueAtTime(peak, t + snd.attackS);
+    gain.gain.setTargetAtTime(peak * snd.sustain, t + snd.attackS, snd.decayTauS);
     gain.connect(this.out);
 
     const osc = this.ctx.createOscillator();
@@ -71,11 +144,12 @@ export class Synth {
     osc.frequency.value = f;
     osc.connect(gain);
     osc.start(t);
-    osc.stop(t + MAX_LEN_S);
+    // Decaying sounds are inaudible after ~5 time constants (-43 dB); sustaining ones stop on release.
+    const len = snd.sustain > 0 ? MAX_HELD_S : snd.attackS + 5 * snd.decayTauS;
+    osc.stop(t + len);
 
-    this.voices.set(midi, { gain, osc });
-    // ~5 time constants = -43 dB, treated as inaudible.
-    this.quietAt = Math.max(this.quietAt, t + Math.min(MAX_LEN_S, 5 * DECAY_TAU_S));
+    this.voices.set(midi, { gain, osc, sustaining: snd.sustain > 0, release: snd.releaseTauS });
+    if (snd.sustain === 0) this.quietAt = Math.max(this.quietAt, t + len); // sustaining: counted while held, then from release
   }
 
   noteOff(midi: number): void {
@@ -85,8 +159,9 @@ export class Synth {
     const t = this.ctx.currentTime;
     v.gain.gain.cancelScheduledValues(t);
     v.gain.gain.setValueAtTime(v.gain.gain.value, t);
-    v.gain.gain.setTargetAtTime(0, t, RELEASE_TAU_S);
-    const end = t + 5 * RELEASE_TAU_S;
+    v.gain.gain.setTargetAtTime(0, t, v.release);
+    const end = t + 5 * v.release;
     try { v.osc.stop(end); } catch { /* already stopped */ }
+    this.quietAt = Math.max(this.quietAt, end);
   }
 }

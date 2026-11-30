@@ -262,3 +262,4 @@ button.primary { background: var(--right); border-color: var(--right); }
 @media (min-width: 900px) {
   .tp-grid { grid-template-columns: max-content max-content max-content 1fr; }
 }
+#sound { flex: none; }
