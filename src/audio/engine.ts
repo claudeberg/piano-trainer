@@ -9,7 +9,11 @@ import { MicCapture } from './capture';
 export const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent)
   || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
-type SessionType = 'playback' | 'play-and-record';
+type SessionType = 'auto' | 'playback' | 'play-and-record';
+/** Safari's refusal when capture starts under an incompatible session type. */
+const SESSION_REFUSED = /AudioSession/i;
+/** Wait before the one retry: the spec applies a new session type "in parallel", not at once. */
+const RETRY_MS = 300;
 
 /**
  * All audio for the visit: the synth and the microphone, handled the way
@@ -27,7 +31,10 @@ type SessionType = 'playback' | 'play-and-record';
  *   not compatible with audio capture"). Switching back and forth around each
  *   capture is what broke Safari's audio. On a Mac the session is left at the
  *   browser's default: there is no silent switch, and setting it there made
- *   Safari's audio stop for the site until Safari was restarted.
+ *   Safari's audio stop for the site until Safari was restarted. Earlier
+ *   versions did set it there, and Safari can keep that for the site's process
+ *   ("playback" refuses capture), so before capture a Mac resets it to "auto",
+ *   which lets Safari choose play-and-record itself.
  */
 export class AudioEngine {
   private ctx: AudioContext | null = null;
@@ -77,12 +84,28 @@ export class AudioEngine {
 
   /** Start capturing (from a user gesture). Resolves the sample rate; throws if refused. */
   async startMic(): Promise<number> {
-    if (!this.capture) { this.capture = true; this.setSession('play-and-record'); }
+    this.capture = true;
+    this.prepareCapture();
     const { ctx } = this.get();
     if (ctx.state !== 'running') await ctx.resume();
     this.mic ??= new MicCapture(ctx, this.onChunk);
-    await this.mic.start();
+    try {
+      await this.mic.start();
+    } catch (e) {
+      if (!SESSION_REFUSED.test((e as Error).message)) throw e;
+      this.prepareCapture();
+      await new Promise((ok) => setTimeout(ok, RETRY_MS));
+      await this.mic.start();
+    }
     return ctx.sampleRate;
+  }
+
+  /** A session type that allows capture: play-and-record on iOS, the browser's default elsewhere. */
+  private prepareCapture(): void {
+    const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+    if (!session) return;
+    const want = IOS ? 'play-and-record' : 'auto';
+    if (session.type !== want) session.type = want;
   }
 
   /** Stop capturing. The session stays as it is (see above). */
@@ -93,7 +116,7 @@ export class AudioEngine {
     c.resume().catch(() => { if (this.ctx === c) this.broken = true; });
   }
 
-  private setSession(type: SessionType): void {
+  private setSession(type: Exclude<SessionType, 'auto'>): void {
     if (!IOS) return;
     const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
     if (session && session.type !== type) session.type = type;
