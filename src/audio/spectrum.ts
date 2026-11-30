@@ -156,8 +156,6 @@ export class SpectralFlux {
   private readonly re = new Float64Array(FLUX_SIZE);
   private readonly im = new Float64Array(FLUX_SIZE);
   private prev: Float64Array | null = null;
-  /** Per-bin positive log-magnitude increase of the latest frame (the flux before summing). */
-  readonly rise = new Float64Array(FLUX_SIZE / 2 + 1);
 
   constructor() {
     for (let i = 0; i < FLUX_SIZE; i++) this.win[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / FLUX_SIZE);
@@ -174,35 +172,9 @@ export class SpectralFlux {
     let flux = 0;
     for (let k = 0; k <= FLUX_SIZE / 2; k++) {
       cur[k] = Math.log1p(FLUX_C * Math.hypot(this.re[k], this.im[k]));
-      this.rise[k] = this.prev ? Math.max(0, cur[k] - this.prev[k]) : 0;
-      flux += this.rise[k];
+      if (this.prev) flux += Math.max(0, cur[k] - this.prev[k]);
     }
     this.prev = cur;
     return flux;
   }
-}
-
-/**
- * Fraction of a note's harmonics (k * f0, k = 1..HARMONICS, below MAX_HARMONIC_HZ)
- * whose short-window magnitude rose by at least minRise (natural-log units of
- * the compressed magnitude) in the given per-bin rise spectrum. A fresh strike
- * restores the upper partials a ringing note has lost (attack/decay model of
- * Cheng, Mauch, Benetos & Dixon, ISMIR 2016), so a re-struck note lights up
- * most of its harmonics while a merely ringing one lights up only those shared
- * with the note that was actually struck.
- */
-const HARMONICS = 8;
-const MAX_HARMONIC_HZ = 5000;
-export function harmonicRiseFraction(rise: Float64Array, f0: number, minRise: number): number {
-  const df = SAMPLE_RATE / FLUX_SIZE;
-  let n = 0, hit = 0;
-  for (let k = 1; k <= HARMONICS; k++) {
-    const f = k * f0;
-    if (f > MAX_HARMONIC_HZ) break;
-    const b = Math.round(f / df);
-    if (b < 2) continue; // below ~43 Hz the short window cannot resolve it
-    n++;
-    if (Math.max(rise[b - 1], rise[b], rise[b + 1]) >= minRise) hit++;
-  }
-  return n ? hit / n : 0;
 }
