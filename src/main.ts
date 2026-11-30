@@ -54,13 +54,27 @@ let calibrated = stored !== null;
 // ---- audio (created on the first gesture: iOS only starts audio from one) ----
 let ctx: AudioContext | null = null;
 let synth: Synth | null = null;
+
+/**
+ * iOS 17+ Audio Session API (absent elsewhere). "playback" plays even in silent
+ * mode (the default "auto" lets the silent switch mute it), but Safari refuses
+ * microphone capture under it ("AudioSession category is not compatible with
+ * audio capture"). So: "play-and-record" while the mic is on, "playback" otherwise.
+ */
+function setAudioSession(type: 'playback' | 'play-and-record'): void {
+  const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+  if (session) session.type = type;
+}
+
+/** Stop the microphone and return to the playback session. */
+function stopMic(): void {
+  mic?.stop();
+  setAudioSession('playback');
+}
+
 function audio(): { ctx: AudioContext; synth: Synth } {
   if (!ctx) {
-    // iOS 17+: the default session type is "ambient", which the silent switch /
-    // Control Center silent mode mutes. "playback" plays regardless. Starting
-    // the mic switches iOS to play-and-record by itself.
-    const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
-    if (session) session.type = 'playback';
+    setAudioSession('playback');
     ctx = new AudioContext({ latencyHint: 'interactive' });
     synth = new Synth(ctx);
   }
@@ -315,12 +329,14 @@ async function ensureMic(): Promise<boolean> {
   if (mic?.running) return true;
   mic ??= new MicCapture(c, onChunk);
   try {
+    setAudioSession('play-and-record'); // before capture starts: "playback" refuses it
     await mic.start();
     resampler = new StreamResampler(c.sampleRate, SAMPLE_RATE);
     listener = new Listener(dict);
     showError(null);
     return true;
   } catch (e) {
+    setAudioSession('playback');
     const name = (e as DOMException).name;
     showError(name === 'NotAllowedError'
       ? 'Microphone permission was denied. Allow it in Settings › Safari › Microphone, then reload.'
@@ -330,7 +346,7 @@ async function ensureMic(): Promise<boolean> {
 }
 
 function releaseMicIfUnused(): void {
-  if (mode === 'idle' && !recording) mic?.stop();
+  if (mode === 'idle' && !recording) stopMic();
 }
 
 async function setMode(m: Mode): Promise<void> {
@@ -523,7 +539,7 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) return;
   if (recording) void toggleRecord(); // keep what was recorded so far
   void setMode('idle');
-  mic?.stop();
+  stopMic();
   editor.stopRecording(); // timing would be meaningless across the pause
   editor.flushSave();
 });
