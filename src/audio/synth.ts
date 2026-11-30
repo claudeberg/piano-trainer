@@ -1,4 +1,5 @@
 import { midiToFreq } from '../music/notes';
+import { pianoSamples, loadPianoSamples, nearestSample } from './pianoSamples';
 
 // Piano-ish voice for the on-screen keyboard: one oscillator with 16 harmonics
 // and a percussive exponential decay.
@@ -34,25 +35,36 @@ export interface SoundDef {
   releaseTauS: number;
   /** Loudness relative to the piano at the same velocity (sustaining sounds are kept quieter). */
   level: number;
+  /** Play the recorded piano (pianoSamples.ts); the harmonics above are used until it has loaded. */
+  sampled?: boolean;
 }
 
+/** Recorded piano: damper time constant after the key is lifted (by ear). */
+const SAMPLE_RELEASE_TAU_S = 0.1;
+/** Recorded piano: gain at velocity 100 (the samples are recorded loud; by ear, matched to the other sounds). */
+const SAMPLE_GAIN_AT_100 = 0.6;
+
+/**
+ * Synthesised piano. Strong 2nd-4th harmonic and a steady roll-off. The harmonics matter for
+ * listening, not only for sound: the old voice (a sine plus a quiet triangle
+ * an octave up) was almost pure fundamental. Low pure sines cannot be told
+ * from their neighbours at the detector's resolution (semitones at C3 are
+ * ~8 Hz apart, FFT bins 10.8 Hz), and small speakers drop the fundamental
+ * altogether. Measured with the app's own detector on all 7 songs, both
+ * hands (synth rendered offline, -70 dBFS noise): old voice 29/42 Twinkle,
+ * 36/62 Ode, 18/47 Für Elise steps; this voice every step of every song,
+ * 0-1 false mistakes, and 0 through a 250 Hz high-pass (small speaker).
+ */
+const SYNTH_PIANO: SoundDef = {
+  name: 'Synth piano',
+  harmonics: [1, 0.7, 0.5, 0.45, 0.3, 0.25, 0.2, 0.15, 0.12, 0.1, 0.08, 0.06, 0.05, 0.04, 0.03, 0.02],
+  attackS: 0.005, decayTauS: 0.45, sustain: 0, releaseTauS: 0.08, level: 1,
+};
+
 export const SOUNDS = {
-  /**
-   * Strong 2nd-4th harmonic and a steady roll-off. The harmonics matter for
-   * listening, not only for sound: the old voice (a sine plus a quiet triangle
-   * an octave up) was almost pure fundamental. Low pure sines cannot be told
-   * from their neighbours at the detector's resolution (semitones at C3 are
-   * ~8 Hz apart, FFT bins 10.8 Hz), and small speakers drop the fundamental
-   * altogether. Measured with the app's own detector on all 7 songs, both
-   * hands (synth rendered offline, -70 dBFS noise): old voice 29/42 Twinkle,
-   * 36/62 Ode, 18/47 Für Elise steps; this voice every step of every song,
-   * 0-1 false mistakes, and 0 through a 250 Hz high-pass (small speaker).
-   */
-  piano: {
-    name: 'Piano',
-    harmonics: [1, 0.7, 0.5, 0.45, 0.3, 0.25, 0.2, 0.15, 0.12, 0.1, 0.08, 0.06, 0.05, 0.04, 0.03, 0.02],
-    attackS: 0.005, decayTauS: 0.45, sustain: 0, releaseTauS: 0.08, level: 1,
-  },
+  /** Recorded grand piano; the synthesised one plays until the recordings have loaded. */
+  piano: { ...SYNTH_PIANO, name: 'Piano', sampled: true },
+  synthpiano: SYNTH_PIANO,
   /** Mellow, bell-like: mostly fundamental with a bright 3rd and a little 2nd; rings longer. */
   epiano: {
     name: 'Electric piano',
@@ -86,7 +98,7 @@ export function isSoundId(v: unknown): v is SoundId {
   return typeof v === 'string' && Object.prototype.hasOwnProperty.call(SOUNDS, v);
 }
 
-interface Voice { gain: GainNode; osc: OscillatorNode; sustaining: boolean; release: number }
+interface Voice { gain: GainNode; osc: AudioScheduledSourceNode; sustaining: boolean; release: number }
 
 export class Synth {
   private voices = new Map<number, Voice>();
@@ -110,6 +122,7 @@ export class Synth {
   /** Sound for notes started from now on (sounding notes keep theirs). */
   setSound(id: SoundId): void {
     this.sound = SOUNDS[id];
+    if (this.sound.sampled) void loadPianoSamples(this.ctx).catch(() => { /* keeps the synthesised voice */ });
     const h = this.sound.harmonics;
     const imag = new Float32Array(h.length + 1);
     h.forEach((a, i) => (imag[i + 1] = a)); // sine terms; index 0 is DC
@@ -129,6 +142,8 @@ export class Synth {
    */
   noteOn(midi: number, velocity = VELOCITY_REF): void {
     this.noteOff(midi);
+    const samples = this.sound.sampled ? pianoSamples() : null;
+    if (samples) { this.sampleOn(samples, midi, velocity); return; }
     const snd = this.sound;
     const peak = PEAK_AT_100 * snd.level * (velocity / VELOCITY_REF) ** 2;
     const t = this.ctx.currentTime;
@@ -150,6 +165,20 @@ export class Synth {
 
     this.voices.set(midi, { gain, osc, sustaining: snd.sustain > 0, release: snd.releaseTauS });
     if (snd.sustain === 0) this.quietAt = Math.max(this.quietAt, t + len); // sustaining: counted while held, then from release
+  }
+
+  private sampleOn(samples: Map<number, AudioBuffer>, midi: number, velocity: number): void {
+    const t = this.ctx.currentTime;
+    const s = nearestSample(midi);
+    const src = this.ctx.createBufferSource();
+    src.buffer = samples.get(s)!;
+    src.playbackRate.value = 2 ** ((midi - s) / 12);
+    const gain = this.ctx.createGain();
+    gain.gain.value = SAMPLE_GAIN_AT_100 * (velocity / VELOCITY_REF) ** 2;
+    src.connect(gain).connect(this.out);
+    src.start(t);
+    this.voices.set(midi, { gain, osc: src, sustaining: false, release: SAMPLE_RELEASE_TAU_S });
+    this.quietAt = Math.max(this.quietAt, t + src.buffer.duration / src.playbackRate.value);
   }
 
   noteOff(midi: number): void {

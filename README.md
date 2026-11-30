@@ -73,6 +73,19 @@ runs upwards, colour is the hand, opacity the velocity.
 - `?debug` in the URL logs every detection to the browser console.
 - On iPad, *Share → Add to Home Screen* runs it full-screen.
 
+## Sounds
+
+**Sound** in the top bar: Piano (recorded), Synth piano, Electric piano,
+Organ, Strings, Harpsichord. The recorded piano is the
+Salamander Grand Piano
+V3 (Yamaha C5) by Alexander Holm, licensed
+[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), as the 30 MP3s
+(one velocity layer, every minor third) hosted by
+[Tone.js](https://github.com/Tonejs/audio/tree/master/salamander); they are in
+`public/samples/salamander/` with the original README. Each note plays its
+nearest recording, re-pitched by at most a semitone. Until they have loaded
+(about 2 MB) the synth piano plays.
+
 ## How listening works
 
 All signal processing is implemented in this repository (no third-party
