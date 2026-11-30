@@ -209,6 +209,7 @@ Built-in listener:
 | Silent room (room noise at −75 / −65 / −55 dBFS) | no notes |
 | App's piano (right hand) from another device's small speaker across a room (−20 / −35 dBFS peak) | completes; 1 / 3 false mistakes |
 | Same, both hands | **fails**: bass notes not heard through a small speaker (stuck at step 8 of 42) |
+| Score-following a real recording (Liszt excerpt, other piano, pedal): notes confirmed / false wrong notes | 111 of 506 (22 %) / 0 |
 | Single keys G#4–C7 of the app's piano from a small speaker across a room | every strike heard (B5 and up were lost until a click rule tuned on synthetic clicks was removed) |
 | Wait mode, app's own synth (offline render), all 7 songs both hands | every step, 0–1 false mistakes; same through a 250 Hz high-pass (small speaker) |
 | Wait mode on a different (synthetic) timbre, uncalibrated | several songs stall: calibrate |
