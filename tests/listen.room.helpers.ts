@@ -28,18 +28,6 @@ export function scaleRms(x: Float32Array, levelDb: number): Float32Array {
   return x;
 }
 
-/** Clicks and knocks (handling the iPad, a table tap): decaying broadband bursts. */
-export function addClicks(x: Float32Array, perSecond: number, peakDb: number, seed = 9): Float32Array {
-  const r = rng(seed);
-  const n = Math.floor((x.length / SR) * perSecond);
-  for (let k = 0; k < n; k++) {
-    const at = Math.floor(((r() + 1) / 2) * (x.length - SR * 0.05));
-    const a = db(peakDb) * (0.5 + 0.5 * Math.abs(r()));
-    for (let i = 0; i < SR * 0.03; i++) x[at + i] += a * r() * Math.exp(-i / (SR * 0.004));
-  }
-  return x;
-}
-
 /** Biquad (RBJ cookbook) high- or low-pass, Q = 0.707. */
 export function biquad(x: Float32Array, type: 'hp' | 'lp', f0: number): Float32Array {
   const w = (2 * Math.PI * f0) / SR, c = Math.cos(w), a = Math.sin(w) / (2 * Math.SQRT1_2);

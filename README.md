@@ -171,8 +171,7 @@ audio or ML code), following published methods:
   Klapuri & Dixon 2012; Cheng, Hu & Saul 2008). A note counts only if it is
   the strongest within ±2 semitones at that onset.
 - **Silence**: nothing is reported from audio quieter than −56 dBFS (about
-  where the level bar is empty), nor from broadband bursts (clicks, knocks:
-  the noise template takes > 12 % of the frame). Notes found without a flux
+  where the level bar is empty). Notes found without a flux
   onset (the gain-peak fallback) can credit the expected note but never count
   as a mistake.
 - **Adaptation**: templates start from real Yamaha C5 recordings (Salamander
@@ -198,7 +197,7 @@ Neural listener (`tests/neural.real.test.ts`, same material):
 | Response after a strike (median) | 164 ms |
 | Recording the piano, onset F1 (songs) | 0.91–0.98 (precision 0.84–0.96) |
 | Recording the piano, Lang Lang Liszt excerpt (other piano, pedal) | **0.90** |
-| Quiet room (−75 / −65 / −55 dBFS) with hum, clicks and knocks | no notes |
+| Silent room (room noise at −75 / −65 / −55 dBFS) | no notes |
 | App's piano from another device's small speaker across a room: right hand at −20 / −35 dBFS peak, both hands at −25 | all complete, 0 false mistakes |
 | Live CPU cost | 6.1 ms per 32 ms hop on one 2.1 GHz server core (~19 %) |
 
@@ -212,9 +211,10 @@ Built-in listener:
 | Response after a strike (median) | 163 ms |
 | Recording the piano, onset F1 (songs) | 0.90–0.96 (precision 0.97–1.00) |
 | Recording the piano, Lang Lang Liszt excerpt (other piano, pedal) | 0.29 |
-| Quiet room (−75 / −65 / −55 dBFS) with hum, clicks and knocks | no notes |
+| Silent room (room noise at −75 / −65 / −55 dBFS) | no notes |
 | App's piano (right hand) from another device's small speaker across a room (−20 / −35 dBFS peak) | completes; 1 / 3 false mistakes |
 | Same, both hands | **fails**: bass notes not heard through a small speaker (stuck at step 8 of 42) |
+| Single keys G#4–C7 of the app's piano from a small speaker across a room | every strike heard (B5 and up were lost until a click rule tuned on synthetic clicks was removed) |
 | Wait mode, app's own synth (offline render), all 7 songs both hands | every step, 0–1 false mistakes; same through a 250 Hz high-pass (small speaker) |
 | Wait mode on a different (synthetic) timbre, uncalibrated | several songs stall: calibrate |
 | Live CPU cost | 2.4 ms per 23 ms frame here (~10 %) |
