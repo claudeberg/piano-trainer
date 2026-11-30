@@ -64,6 +64,13 @@ export interface EditorHost {
   stopListening(): void;
   /** What Record records: the screen keys or the piano (microphone). */
   recordSource(): RecordSource;
+  /** Pressing keys adds notes at the green line (stored by the host). */
+  addNotes(): boolean;
+  setAddNotes(on: boolean): void;
+  /** A note heard from the piano while listening starts or ends: light its key. */
+  heard(midi: number, on: boolean): void;
+  /** True while the app's own sound may be heard by the microphone (playback, screen keys). */
+  soundingItself(): boolean;
 }
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -79,6 +86,12 @@ export class EditorPanel {
   private multi = false;
   private held = new Set<number>();
   private saveTimer = 0;
+  /**
+   * Listening to the piano outside a take: heard notes light their keys and,
+   * with "Add notes" on, are added at the green line like screen keys.
+   * `chordMs`: onset that later notes within CHORD_S join as one chord.
+   */
+  private listening: { ready: boolean; chordMs: number; lit: Set<number> } | null = null;
   /** Live take: notes are added as keys go down and grow while held. */
   private rec: {
     /** performance.now() of the first note; null until something is played. */
@@ -113,6 +126,8 @@ export class EditorPanel {
     on('edRedo', () => this.ed.redo());
     on('edPlay', () => this.togglePlay());
     on('edRec', () => (this.rec ? this.stopRecording() : this.startRecording()));
+    on('edListen', () => (this.listening ? this.stopListen() : this.startListen()));
+    on('edAdd', () => { this.host.setAddNotes(!this.host.addNotes()); this.refresh(); });
     on('edMulti', () => { this.multi = !this.multi; this.roll!.setMulti(this.multi); this.refresh(); });
     on('edAll', () => this.ed.selectAll());
     on('edRest', () => { this.ed.rest(this.length); this.roll!.ensureVisible(this.ed.cursor); });
@@ -210,6 +225,7 @@ export class EditorPanel {
   }
 
   private teardown(): void {
+    this.stopListen();
     this.stopRecording();
     this.stopPlayback();
     clearTimeout(this.saveTimer);
@@ -227,6 +243,7 @@ export class EditorPanel {
       if (this.rec.source === 'keys') this.noteDown(midi, performance.now());
       return;
     }
+    if (!this.host.addNotes()) return; // keys only sound
     this.ed.stepPress(midi, this.held.size > 0, this.length);
     this.held.add(midi);
     this.roll!.ensureVisible(this.ed.cursor);
@@ -246,9 +263,52 @@ export class EditorPanel {
     else this.noteDown(e.midi, ms, e.velocity);
   }
 
+  // ---- listening (no take) ----
+  startListen(): void {
+    if (!this.editor || this.listening || this.rec) return;
+    const l = { ready: false, chordMs: -Infinity, lit: new Set<number>() };
+    this.listening = l;
+    void this.host.listen((e, ms) => this.listenEvent(e, ms)).then((ok) => {
+      if (this.listening !== l) { if (ok) this.host.stopListening(); return; } // stopped meanwhile
+      if (!ok) { this.listening = null; this.refresh(); return; } // no microphone: the host has shown why
+      l.ready = true;
+      this.refresh();
+    });
+    this.refresh();
+  }
+
+  stopListen(): void {
+    const l = this.listening;
+    if (!l) return;
+    this.listening = null;
+    if (l.ready) this.host.stopListening();
+    for (const m of l.lit) this.host.heard(m, false);
+    this.refresh();
+  }
+
+  private listenEvent(e: LiveEvent, ms: number): void {
+    const l = this.listening;
+    if (!l || !this.editor) return;
+    if (e.type === 'off') {
+      if (l.lit.delete(e.midi)) this.host.heard(e.midi, false);
+      return;
+    }
+    // The microphone hears the app's own sound too (playback, screen keys): not the piano.
+    if (this.host.soundingItself()) return;
+    l.lit.add(e.midi);
+    this.host.heard(e.midi, true);
+    if (!this.host.addNotes()) return;
+    // Notes struck within CHORD_S of the chord's first note are added with it.
+    const chord = ms - l.chordMs <= CHORD_S * 1000;
+    if (!chord) l.chordMs = ms;
+    this.ed.stepPress(e.midi, chord, this.length);
+    this.roll!.ensureVisible(this.ed.cursor);
+  }
+
   // ---- live recording ----
   startRecording(): void {
     if (!this.editor || this.rec) return;
+    this.stopListen(); // a take records its own source; listening would add notes as well
     this.stopPlayback();
     this.ed.beginTake();
     const source = this.host.recordSource();
@@ -462,6 +522,9 @@ export class EditorPanel {
     $<HTMLButtonElement>('edPlay').disabled = !!this.rec;
     $('edRec').textContent = this.rec ? '■ Stop' : '● Record';
     $('edRec').setAttribute('aria-pressed', String(!!this.rec));
+    $('edListen').setAttribute('aria-pressed', String(!!this.listening));
+    $<HTMLButtonElement>('edListen').disabled = !!this.rec;
+    $('edAdd').setAttribute('aria-pressed', String(this.host.addNotes()));
     // The source is fixed for a take.
     for (const b of document.querySelectorAll<HTMLButtonElement>('.edtools [data-rec]')) b.disabled = !!this.rec;
     $<HTMLInputElement>('edBpm').value = String(ed.song.bpm);
@@ -474,10 +537,19 @@ export class EditorPanel {
       $('edVelVal').textContent = '';
     }
     const heard = this.rec?.source === 'keys' ? 'the screen keys' : this.rec?.micReady ? 'the piano' : 'the piano (microphone starting…)';
+    const len = LENGTHS.find(([, v]) => v === this.length)?.[0] ?? '';
+    const add = this.host.addNotes();
+    // Listening and "Add notes" off are states to see at all times; the selection count goes with them.
+    const input = this.listening
+      ? (!this.listening.ready ? 'Listening: microphone starting…'
+        : add ? `Listening: notes you play are added as ${len} notes at the green line`
+        : 'Listening: notes you play light up (Add notes is off)')
+      : add ? `Tap keys to add ${len} notes at the green line` : 'Keys only sound (Add notes is off)';
+    const quiet = !this.listening && add; // the plain hint gives way to the selection
     $('edInfo').textContent = this.rec
       ? (this.rec.t0 === null ? `Recording ${heard}: starts at your first note` : `Recording ${heard}…`)
       : sel.length
-      ? `${sel.length} selected`
-      : `Tap keys to add ${LENGTHS.find(([, v]) => v === this.length)?.[0] ?? ''} notes at the green line`;
+      ? (quiet ? `${sel.length} selected` : `${input} · ${sel.length} selected`)
+      : input;
   }
 }

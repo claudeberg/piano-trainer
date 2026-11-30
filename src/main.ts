@@ -639,6 +639,10 @@ const editor = new EditorPanel({
   listen: startListening,
   stopListening,
   recordSource: () => settings.recSource,
+  addNotes: () => settings.addNotes,
+  setAddNotes: (on) => { settings.addNotes = on; saveSettings(settings); },
+  heard: (midi, on) => keyboard.setSounding(midi, on),
+  soundingItself: () => engine.current?.isSounding() ?? false,
 });
 
 function openEditor(u: UserSong): void {
@@ -833,6 +837,7 @@ document.addEventListener('visibilitychange', () => {
   void setMode('idle');
   engine.stopMic(); // the audio context itself is kept and resumed when visible again
   editor.stopRecording(); // timing would be meaningless across the pause
+  editor.stopListen(); // the microphone is released
   editor.flushSave();
 });
 

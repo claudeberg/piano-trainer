@@ -57,6 +57,7 @@
 
     <section class="edtools editor">
       <button id="edPlay" type="button" title="Hear the song from the green line (space)">▶ Playback</button>
+      <button id="edListen" type="button" aria-pressed="false" title="Listen to the piano without recording: heard notes light up, and are added at the green line when Add notes is on">🎤 Listen</button>
       <button id="edRec" type="button" aria-pressed="false" title="Record what you play at the green line (R)">● Record</button>
       <div class="seg" role="radiogroup" aria-label="Record from">
         <button type="button" data-rec="keys" role="radio" title="Record the on-screen keyboard">Screen</button>
@@ -65,6 +66,7 @@
       <span class="sep"></span>
       <label class="field">Snap <select id="edGrid"></select></label>
       <label class="field">Length <select id="edLen"></select></label>
+      <button id="edAdd" type="button" aria-pressed="true" title="Pressing keys (screen, or the piano while listening) adds notes at the green line">Add notes</button>
       <button id="edRest" type="button" title="Move the green line on by one note length">Rest</button>
       <span class="sep"></span>
       <button id="edCut" type="button" data-sel>Cut</button>

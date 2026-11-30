@@ -20,6 +20,8 @@ export interface Settings {
   hands: HandChoice;
   ignoreOctave: boolean;
   recSource: RecordSource;
+  /** Song editor: pressing keys (screen, or the piano while listening) adds notes at the green line. */
+  addNotes: boolean;
   listener: ListenerChoice;
   /** Sound of the on-screen keyboard and playback: a built-in id or one of the user's instruments (checked by the caller). */
   sound: string;
@@ -40,7 +42,7 @@ export interface KeyRange { fit: boolean; low: number; high: number }
 const KEY = 'piano-trainer.settings.v2';
 const TEMPLATES_KEY = 'piano-trainer.templates.v1';
 const DEFAULTS: Settings = {
-  songId: 'free', hands: 'LR', ignoreOctave: false, recSource: 'keys', listener: 'builtin', sound: DEFAULT_SOUND,
+  songId: 'free', hands: 'LR', ignoreOctave: false, recSource: 'keys', addNotes: true, listener: 'builtin', sound: DEFAULT_SOUND,
   timing: { ...DEFAULT_TIMING }, timingMarks: false,
   keys: { fit: true, low: 48, high: 83 }, // C3..B5 when first switched off "fit"
   pedalPanel: false, pedalMode: 'sustain',
@@ -58,6 +60,7 @@ export function loadSettings(): Settings {
       hands: p.hands === 'L' || p.hands === 'R' || p.hands === 'LR' ? p.hands : DEFAULTS.hands,
       ignoreOctave: typeof p.ignoreOctave === 'boolean' ? p.ignoreOctave : DEFAULTS.ignoreOctave,
       recSource: p.recSource === 'keys' || p.recSource === 'mic' ? p.recSource : DEFAULTS.recSource,
+      addNotes: typeof p.addNotes === 'boolean' ? p.addNotes : DEFAULTS.addNotes,
       listener: p.listener === 'builtin' || p.listener === 'neural' ? p.listener : DEFAULTS.listener,
       sound: typeof p.sound === 'string' ? p.sound : DEFAULTS.sound,
       timing: loadTiming(p as Partial<Settings> & { catchUp?: unknown }),

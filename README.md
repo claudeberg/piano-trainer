@@ -82,7 +82,12 @@ runs upwards, colour is the hand, opacity the velocity.
   take (one undo step).
 - **Step input** (when not recording): play keys to add notes at the green line, which then moves on
   by **Length**; keys held together make a chord. **Rest** skips a length.
-  Delete right after entering steps the line back.
+  Delete right after entering steps the line back. **Add notes** (on by
+  default, remembered) switches this off: keys then only sound.
+- **🎤 Listen** (editor): hears the piano without recording a take. Heard
+  notes light their keys and, with **Add notes** on, are added at the green
+  line like screen keys (notes struck together make a chord). Record turns it
+  off; the take records its own source.
 - **Touch**: tap a note to select it (**Multi**, or Shift/⌘ with a keyboard,
   adds/removes instead); drag it
   to move in time and pitch; drag its top edge to change length; tap empty
