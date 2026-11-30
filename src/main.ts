@@ -56,12 +56,23 @@ let ctx: AudioContext | null = null;
 let synth: Synth | null = null;
 
 /**
- * iOS 17+ Audio Session API (absent elsewhere). "playback" plays even in silent
- * mode (the default "auto" lets the silent switch mute it), but Safari refuses
- * microphone capture under it ("AudioSession category is not compatible with
- * audio capture"). So: "play-and-record" while the mic is on, "playback" otherwise.
+ * iPhone / iPad. iPadOS reports itself as a Mac ("MacIntel"), so it is told
+ * apart by touch points (desktop Macs report 0). The audio workarounds below
+ * are for iOS only: on a Mac they made Safari's audio stop until Safari was
+ * restarted, and there is no silent switch or screen lock to work around.
+ */
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent)
+  || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+/**
+ * iOS 17+ Audio Session API. "playback" plays even in silent mode (the default
+ * "auto" lets the silent switch mute it), but Safari refuses microphone capture
+ * under it ("AudioSession category is not compatible with audio capture").
+ * So on iOS: "play-and-record" while the mic is on, "playback" otherwise.
+ * Elsewhere the session is left alone (macOS Safari also has the API).
  */
 function setAudioSession(type: 'playback' | 'play-and-record'): void {
+  if (!IOS) return;
   const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
   if (session) session.type = type;
 }
@@ -621,11 +632,14 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) return;
   void setMode('idle');
   stopMic();
-  // Both contexts are rebuilt on next use (see audioStale); a key press makes the synth's.
-  audioStale = true;
-  void micCtx?.close().catch(() => { /* already closed */ });
-  micCtx = null;
-  mic = null;
+  if (IOS) {
+    // iOS interrupts audio while hidden: both contexts are rebuilt on next use
+    // (see audioStale). Not on a Mac, where hiding is just another tab/window.
+    audioStale = true;
+    void micCtx?.close().catch(() => { /* already closed */ });
+    micCtx = null;
+    mic = null;
+  }
   editor.stopRecording(); // timing would be meaningless across the pause
   editor.flushSave();
 });
