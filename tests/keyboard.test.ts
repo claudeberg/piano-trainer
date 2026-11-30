@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { rangeFor, keyLayout, LOW_STOPS, HIGH_STOPS, pianoEdges, nearestStop, moveEnd, isValidRange } from '../src/ui/layout';
+import { rangeFor, keyLayout, LOW_STOPS, HIGH_STOPS, pianoEdges, nearestStop, moveEnd, panRange, isValidRange } from '../src/ui/layout';
 
 describe('keyLayout', () => {
   it('tiles white keys edge to edge and centres black keys on the white boundaries', () => {
@@ -49,5 +49,27 @@ describe('range endstops', () => {
     expect(isValidRange(60, 65)).toBe(false);
     expect(isValidRange(72, 71)).toBe(false);
     expect(isValidRange('48', 83)).toBe(false);
+  });
+});
+
+describe('panRange', () => {
+  it('moves both ends by whole octaves, keeping the size', () => {
+    expect(panRange([48, 83], 1)).toEqual([60, 95]);   // C3..B5 -> C4..B6
+    expect(panRange([48, 83], -2)).toEqual([24, 59]);  // -> C1..B3
+  });
+  it('stops as a pair at the ends of the piano', () => {
+    expect(panRange([48, 83], -9)).toEqual([21, 47]);  // C3..B5 -> A0..B2 (3 octaves, the lowest from A0)
+    expect(panRange([48, 83], 9)).toEqual([84, 108]);  // -> C6..C8 (3 octaves, the highest to C8)
+    expect(panRange([21, 59], 1)).toEqual([24, 71]);   // away from A0 by one stop
+  });
+  it('widens a fitted range to the stops around it first', () => {
+    expect(panRange([62, 77], 0)).toEqual([60, 83]);
+    expect(panRange([62, 77], 1)).toEqual([72, 95]);
+  });
+  it('always gives a valid range', () => {
+    for (let lo = 21; lo <= 96; lo++) for (const hi of [lo + 11, lo + 30]) for (const k of [-8, -1, 1, 8]) {
+      if (hi > 108) continue;
+      expect(isValidRange(...panRange([lo, hi], k))).toBe(true);
+    }
   });
 });

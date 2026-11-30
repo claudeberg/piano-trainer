@@ -1,6 +1,6 @@
 import { bindPointers } from './pointers';
 import { midiToName } from '../music/notes';
-import { keyLayout, pianoEdges, nearestStop, moveEnd, PIANO_LOW, PIANO_HIGH } from './layout';
+import { keyLayout, pianoEdges, nearestStop, moveEnd, panRange, PIANO_LOW, PIANO_HIGH } from './layout';
 import type { KeyRange } from '../settings';
 
 /**
@@ -112,15 +112,27 @@ export class RangePicker {
     return h;
   }
 
-  /** Drag on the whole strip: a handle moves its own end, anywhere else moves the nearer end. */
+  /**
+   * Drag on the whole strip: a handle moves its own end, inside the selection
+   * moves the whole range by octaves (same size), outside it moves the nearer end.
+   */
   private bindDrag(): void {
-    let drag: { id: number; end: 'low' | 'high'; handle: HTMLElement } | null = null;
+    /** Panning keeps the range and finger position it started from. */
+    let drag: { id: number; end: 'low' | 'high' | 'both'; els: HTMLElement[]; x0: number; from: [number, number] } | null = null;
+    const octaveW = (() => { const [l, r] = pianoEdges(60, 71); return r - l; })();
     const move = (clientX: number) => {
       if (!drag) return;
       const box = this.track.getBoundingClientRect();
       const x = (clientX - box.left) / box.width;
+      let low: number, high: number;
+      if (drag.end === 'both') {
+        const octaves = Math.round((x - drag.x0) / octaveW);
+        if (octaves === 0 && this.range.fit) return; // a tap does not turn "Fit song" off
+        [low, high] = panRange(drag.from, octaves);
+      } else {
+        [low, high] = moveEnd(this.shown(), drag.end, nearestStop(x, drag.end));
+      }
       // Dragging while "Fit song" is on starts from the fitted range and turns fit off.
-      const [low, high] = moveEnd(this.shown(), drag.end, nearestStop(x, drag.end));
       if (this.range.fit || low !== this.range.low || high !== this.range.high) this.set({ fit: false, low, high });
     };
     bindPointers(this.track, {
@@ -131,15 +143,17 @@ export class RangePicker {
         const x = (e.clientX - box.left) / box.width;
         const onHandle = (e.target as HTMLElement | null)?.closest<HTMLElement>('.rp-handle');
         const [l, r] = pianoEdges(...this.shown());
-        const end = (onHandle?.dataset.end as 'low' | 'high' | undefined) ?? (Math.abs(x - l) <= Math.abs(x - r) ? 'low' : 'high');
-        drag = { id: e.pointerId, end, handle: this.handles[end] };
-        drag.handle.classList.add('drag');
+        const end = (onHandle?.dataset.end as 'low' | 'high' | undefined)
+          ?? (x > l && x < r ? 'both' : Math.abs(x - l) <= Math.abs(x - r) ? 'low' : 'high');
+        const els = end === 'both' ? [this.handles.low, this.handles.high] : [this.handles[end]];
+        drag = { id: e.pointerId, end, els, x0: x, from: this.shown() };
+        for (const h of els) h.classList.add('drag');
         move(e.clientX);
       },
       move: (e) => { if (drag?.id === e.pointerId) move(e.clientX); },
       up: (e) => {
         if (drag?.id !== e.pointerId) return;
-        drag.handle.classList.remove('drag');
+        for (const h of drag.els) h.classList.remove('drag');
         drag = null;
       },
     });
