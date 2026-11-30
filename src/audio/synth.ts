@@ -33,6 +33,12 @@ export interface SoundDef {
   sustain: number;
   /** Time constant after the key is lifted. */
   releaseTauS: number;
+  /**
+   * Sustain fade: seconds for a note held at its sustain level to die away to
+   * silence (-60 dB), whether the key or the pedal holds it. Absent: it holds
+   * until released.
+   */
+  fadeS?: number;
   /** Loudness relative to the piano at the same velocity (sustaining sounds are kept quieter). */
   level: number;
   /** Play the recorded piano (pianoSamples.ts); the harmonics above are used until it has loaded. */
@@ -46,8 +52,6 @@ export interface SoundDef {
   vibrato?: { rateHz: number; cents: number; delayS: number };
 }
 
-/** Recorded piano: damper time constant after the key is lifted (by ear). */
-const SAMPLE_RELEASE_TAU_S = 0.1;
 /** Recorded piano: gain at velocity 100 (the samples are recorded loud; by ear, matched to the other sounds). */
 const SAMPLE_GAIN_AT_100 = 0.6;
 
@@ -68,9 +72,15 @@ const SYNTH_PIANO: SoundDef = {
   attackS: 0.005, decayTauS: 0.45, sustain: 0, releaseTauS: 0.08, level: 1,
 };
 
+/** A level falls 60 dB in this many time constants (ln 1000). */
+export const T60_TAUS = Math.log(1000);
+
 export const SOUNDS = {
-  /** Recorded grand piano; the synthesised one plays until the recordings have loaded. */
-  piano: { ...SYNTH_PIANO, name: 'Piano', sampled: true },
+  /**
+   * Recorded grand piano; the synthesised one plays until the recordings have
+   * loaded. Release: damper time constant after the key is lifted (by ear).
+   */
+  piano: { ...SYNTH_PIANO, name: 'Piano', sampled: true, releaseTauS: 0.1 },
   synthpiano: SYNTH_PIANO,
   /** Mellow, bell-like: mostly fundamental with a bright 3rd and a little 2nd; rings longer. */
   epiano: {
@@ -89,6 +99,7 @@ export const SOUNDS = {
     name: 'Strings',
     harmonics: Array.from({ length: 16 }, (_, i) => 1 / (i + 1)),
     attackS: 0.12, decayTauS: 0.6, sustain: 0.75, releaseTauS: 0.35, level: 0.6,
+    fadeS: 12, // a bowed note held by the pedal does not ring forever
   },
   /** Bright and plucked: high harmonics nearly as strong as the low ones, quick decay. */
   harpsichord: {
@@ -123,6 +134,7 @@ export const SOUNDS = {
     attackS: 0.01, decayTauS: 0.1, sustain: 1, releaseTauS: 0.03, level: 0.4,
     wah: { from: 1.2, to: 6, timeS: 0.15, q: 6 },
     vibrato: { rateHz: 6, cents: 30, delayS: 0.25 },
+    fadeS: 8,
   },
   /**
    * Stylophone: one raw, buzzy oscillator (the original's relaxation
@@ -134,14 +146,16 @@ export const SOUNDS = {
     name: 'Stylophone',
     harmonics: Array.from({ length: 16 }, (_, i) => ((i + 1) % 2 ? 1 : 0.5) / (i + 1)),
     attackS: 0.002, decayTauS: 0.05, sustain: 1, releaseTauS: 0.01, level: 0.45,
+    fadeS: 8,
   },
 } satisfies Record<string, SoundDef>;
 
 export type SoundId = keyof typeof SOUNDS;
 export const DEFAULT_SOUND: SoundId = 'piano';
 
-export function isSoundId(v: unknown): v is SoundId {
-  return typeof v === 'string' && Object.prototype.hasOwnProperty.call(SOUNDS, v);
+/** A built-in sound by id, if it is one. */
+export function builtInSound(id: string): SoundDef | undefined {
+  return Object.prototype.hasOwnProperty.call(SOUNDS, id) ? SOUNDS[id as SoundId] : undefined;
 }
 
 interface Voice {
@@ -177,12 +191,12 @@ export class Synth {
     this.out.gain.setValueAtTime(0, ctx.currentTime);
     this.out.gain.setTargetAtTime(1, ctx.currentTime, 0.015);
     this.out.connect(ctx.destination);
-    this.setSound(DEFAULT_SOUND);
+    this.setSound(SOUNDS[DEFAULT_SOUND]);
   }
 
   /** Sound for notes started from now on (sounding notes keep theirs). */
-  setSound(id: SoundId): void {
-    this.sound = SOUNDS[id];
+  setSound(def: SoundDef): void {
+    this.sound = def;
     if (this.sound.sampled) void loadPianoSamples(this.ctx).catch(() => { /* keeps the synthesised voice */ });
     const h = this.sound.harmonics;
     const imag = new Float32Array(h.length + 1);
@@ -213,13 +227,15 @@ export class Synth {
     gain.gain.setValueAtTime(0, t);
     gain.gain.linearRampToValueAtTime(peak, t + snd.attackS);
     gain.gain.setTargetAtTime(peak * snd.sustain, t + snd.attackS, snd.decayTauS);
-    gain.connect(this.out);
+    const faded = this.fade(gain, t + snd.attackS);
 
     const osc = this.ctx.createOscillator();
     osc.setPeriodicWave(this.wave);
     osc.frequency.value = f;
-    // Decaying sounds are inaudible after ~5 time constants (-43 dB); sustaining ones stop on release.
-    const len = snd.sustain > 0 ? MAX_HELD_S : snd.attackS + 5 * snd.decayTauS;
+    // Decaying sounds are inaudible after ~5 time constants (-43 dB); sustaining ones stop on
+    // release, or when faded out.
+    const len = Math.min(snd.sustain > 0 ? MAX_HELD_S : snd.attackS + 5 * snd.decayTauS, faded ? snd.attackS + snd.fadeS! : Infinity);
+    const holds = snd.sustain > 0 && !faded;
     if (snd.wah) {
       const lp = this.ctx.createBiquadFilter();
       lp.type = 'lowpass';
@@ -245,8 +261,8 @@ export class Synth {
     osc.start(t);
     osc.stop(t + len);
 
-    this.voices.set(midi, { gain, osc, sustaining: snd.sustain > 0, release: snd.releaseTauS, bend: 0, until: snd.sustain > 0 ? Infinity : t + len });
-    if (snd.sustain === 0) this.quietAt = Math.max(this.quietAt, t + len); // sustaining: counted while held, then from release
+    this.voices.set(midi, { gain, osc, sustaining: holds, release: snd.releaseTauS, bend: 0, until: holds ? Infinity : t + len });
+    if (!holds) this.quietAt = Math.max(this.quietAt, t + len); // holding: counted while held, then from release
   }
 
   private sampleOn(samples: Map<number, AudioBuffer>, midi: number, velocity: number): void {
@@ -257,12 +273,29 @@ export class Synth {
     const rate = 2 ** ((midi - s) / 12);
     src.playbackRate.value = rate * 2 ** (this.wheel / 12);
     const gain = this.ctx.createGain();
-    gain.gain.value = SAMPLE_GAIN_AT_100 * (velocity / VELOCITY_REF) ** 2;
-    src.connect(gain).connect(this.out);
+    gain.gain.value = SAMPLE_GAIN_AT_100 * this.sound.level * (velocity / VELOCITY_REF) ** 2;
+    src.connect(gain);
+    const faded = this.fade(gain, t);
     src.start(t);
-    const until = t + src.buffer.duration / src.playbackRate.value;
-    this.voices.set(midi, { gain, osc: src, sustaining: false, release: SAMPLE_RELEASE_TAU_S, rate, bend: 0, until });
+    const until = t + Math.min(src.buffer.duration / src.playbackRate.value, faded ? this.sound.fadeS! : Infinity);
+    if (faded) src.stop(until);
+    this.voices.set(midi, { gain, osc: src, sustaining: false, release: this.sound.releaseTauS, rate, bend: 0, until });
     this.quietAt = Math.max(this.quietAt, until);
+  }
+
+  /**
+   * Route a voice to the output, through a sustain fade from `from` if the
+   * sound has one (its own gain node, so a release still ramps the voice's).
+   * True if faded.
+   */
+  private fade(voice: GainNode, from: number): boolean {
+    const fadeS = this.sound.fadeS;
+    if (fadeS === undefined) { voice.connect(this.out); return false; }
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(1, from);
+    g.gain.setTargetAtTime(0, from, fadeS / T60_TAUS);
+    voice.connect(g).connect(this.out);
+    return true;
   }
 
   /** Bend a sounding note by `semitones` (0 = back to its pitch); the wheel adds to it. */

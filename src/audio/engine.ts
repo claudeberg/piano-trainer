@@ -1,5 +1,5 @@
 import { Synth } from './synth';
-import type { SoundId } from './synth';
+import type { SoundDef } from './synth';
 import { MicCapture } from './capture';
 
 /**
@@ -51,7 +51,7 @@ export class AudioEngine {
   /** resume() failed: the next use builds a fresh context. */
   private broken = false;
 
-  constructor(private sound: SoundId, private readonly onChunk: (samples: Float32Array) => void) {
+  constructor(private sound: SoundDef, private readonly onChunk: (samples: Float32Array) => void) {
     // Start audio on the first touch anywhere (Safari starts audio only in a
     // gesture), not on the first note: starting takes a moment on iOS.
     document.addEventListener('pointerdown', () => { this.get(); }, { capture: true });
@@ -83,9 +83,9 @@ export class AudioEngine {
   /** The synth if audio has started (for releasing notes without starting audio). */
   get current(): Synth | null { return this.synth; }
 
-  setSound(id: SoundId): void {
-    this.sound = id;
-    this.synth?.setSound(id);
+  setSound(def: SoundDef): void {
+    this.sound = def;
+    this.synth?.setSound(def);
   }
 
   get micRunning(): boolean { return this.mic?.running ?? false; }

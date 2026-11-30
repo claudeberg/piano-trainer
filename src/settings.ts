@@ -2,7 +2,7 @@
 // mode, embedded frames), so every access is guarded and falls back.
 import type { Hand } from './music/score';
 import { isValidRange } from './ui/layout';
-import { DEFAULT_SOUND, isSoundId, type SoundId } from './audio/synth';
+import { DEFAULT_SOUND } from './audio/synth';
 import type { PedalMode } from './audio/sustain';
 import { DEFAULT_TIMING, WINDOW_CHOICES, SPEED_MIN, SPEED_MAX, type TimingOptions } from './timing';
 
@@ -21,8 +21,8 @@ export interface Settings {
   ignoreOctave: boolean;
   recSource: RecordSource;
   listener: ListenerChoice;
-  /** Sound of the on-screen keyboard and playback. */
-  sound: SoundId;
+  /** Sound of the on-screen keyboard and playback: a built-in id or one of the user's instruments (checked by the caller). */
+  sound: string;
   /** Early/late rules, timing window and speed (see timing.ts). */
   timing: TimingOptions;
   /** Show early / on time / late on each counted note, and totals at the end. */
@@ -59,7 +59,7 @@ export function loadSettings(): Settings {
       ignoreOctave: typeof p.ignoreOctave === 'boolean' ? p.ignoreOctave : DEFAULTS.ignoreOctave,
       recSource: p.recSource === 'keys' || p.recSource === 'mic' ? p.recSource : DEFAULTS.recSource,
       listener: p.listener === 'builtin' || p.listener === 'neural' ? p.listener : DEFAULTS.listener,
-      sound: isSoundId(p.sound) ? p.sound : DEFAULTS.sound,
+      sound: typeof p.sound === 'string' ? p.sound : DEFAULTS.sound,
       timing: loadTiming(p as Partial<Settings> & { catchUp?: unknown }),
       timingMarks: typeof p.timingMarks === 'boolean' ? p.timingMarks : DEFAULTS.timingMarks,
       keys: p.keys && typeof p.keys.fit === 'boolean' && isValidRange(p.keys.low, p.keys.high)

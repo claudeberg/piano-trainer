@@ -17,7 +17,9 @@ import { RangePicker } from './ui/rangePicker';
 import { TimingPanel } from './ui/timingPanel';
 import { Conductor } from './timing';
 import { midiToName } from './music/notes';
-import { SOUNDS, type SoundId, type SoundDef } from './audio/synth';
+import { SOUNDS, DEFAULT_SOUND, builtInSound, type SoundDef } from './audio/synth';
+import { loadInstruments, saveInstruments, newInstrumentId, cloneSound } from './audio/instruments';
+import { InstrumentPanel } from './ui/instrumentPanel';
 import { loadPianoSamples } from './audio/pianoSamples';
 import { AudioEngine } from './audio/engine';
 import { StreamResampler } from './audio/resample';
@@ -57,13 +59,19 @@ const stored = loadTemplates();
 let dict = stored ? new NoteDictionary(stored) : new NoteDictionary();
 let calibrated = stored !== null;
 
+// ---- sounds: built-in plus the user's own instruments (instrument builder) ----
+let instruments = loadInstruments();
+const soundOf = (id: string): SoundDef | undefined => instruments.find((x) => x.id === id)?.def ?? builtInSound(id);
+const isOwnSound = (id: string) => instruments.some((x) => x.id === id);
+if (!soundOf(settings.sound)) settings.sound = DEFAULT_SOUND; // a deleted or damaged instrument
+
 // ---- audio: one context for the visit, see audio/engine.ts ----
-const engine = new AudioEngine(settings.sound, (chunk) => onChunk(chunk));
+const engine = new AudioEngine(soundOf(settings.sound)!, (chunk) => onChunk(chunk));
 const audio = () => engine.get();
 
 // Start loading the recorded piano now, so it is ready by the first key press.
 // An offline context decodes without the user gesture a live one needs.
-if ((SOUNDS[settings.sound] as SoundDef).sampled) {
+if (soundOf(settings.sound)!.sampled) {
   void loadPianoSamples(new OfflineAudioContext(1, 1, 44100)).catch(() => { /* the synthesised piano plays instead */ });
 }
 
@@ -662,17 +670,100 @@ function showError(msg: string | null): void {
 octaveBox.checked = settings.ignoreOctave;
 
 const soundSel = $<HTMLSelectElement>('sound');
-for (const [id, s] of Object.entries(SOUNDS)) soundSel.add(new Option(s.name, id));
-soundSel.value = settings.sound;
-soundSel.addEventListener('change', () => {
-  settings.sound = soundSel.value as SoundId;
+function fillSoundList(): void {
+  soundSel.replaceChildren();
+  const group = (label: string, list: [string, SoundDef][]) => {
+    if (!list.length) return;
+    const g = document.createElement('optgroup');
+    g.label = label;
+    for (const [id, d] of list) g.append(new Option(d.name, id));
+    soundSel.append(g);
+  };
+  group('Instruments', Object.entries(SOUNDS));
+  group('My instruments', instruments.map((x) => [x.id, x.def]));
+  soundSel.value = settings.sound;
+}
+
+function useSound(id: string): void {
+  settings.sound = id;
   saveSettings(settings);
-  engine.setSound(settings.sound);
+  engine.setSound(soundOf(id)!);
+}
+
+/** Let the sound be heard: middle C for half a second. */
+function previewSound(): void {
   const s = audio().synth;
-  // Let the new sound be heard: middle C for half a second.
   s.noteOn(PREVIEW_MIDI);
   clearTimeout(previewEnd);
   previewEnd = window.setTimeout(() => s.noteOff(PREVIEW_MIDI), 500);
+}
+
+function persistInstruments(): void {
+  if (!saveInstruments(instruments)) showError('Could not save your instruments on this device (storage full, or private browsing).');
+}
+
+/** A new instrument of the user's, made the current sound. */
+function addInstrument(def: SoundDef): void {
+  const id = newInstrumentId();
+  instruments.push({ id, def });
+  persistInstruments();
+  useSound(id);
+  fillSoundList();
+}
+
+const soundEditBtn = $<HTMLButtonElement>('soundEdit');
+const builder = new InstrumentPanel({
+  change: (def) => {
+    if (!isOwnSound(settings.sound)) {
+      // A built-in sound is copied on its first change, like a built-in song.
+      const orig = soundOf(settings.sound)!;
+      if (def.name === orig.name) def.name = `${orig.name} (mine)`.slice(0, 60);
+      addInstrument(def);
+      builder.setOwn(true, def.name);
+      return;
+    }
+    const inst = instruments.find((x) => x.id === settings.sound)!;
+    const renamed = inst.def.name !== def.name;
+    inst.def = def;
+    persistInstruments();
+    engine.setSound(def);
+    if (renamed) fillSoundList();
+  },
+  preview: previewSound,
+  copy: () => {
+    const def = cloneSound(soundOf(settings.sound)!);
+    def.name = `${def.name} copy`.slice(0, 60);
+    addInstrument(def);
+    builder.show(def, true);
+  },
+  remove: () => {
+    const inst = instruments.find((x) => x.id === settings.sound);
+    if (!inst || !confirm(`Delete the instrument “${inst.def.name}”?`)) return;
+    instruments = instruments.filter((x) => x !== inst);
+    persistInstruments();
+    useSound(DEFAULT_SOUND);
+    fillSoundList();
+    builder.show(soundOf(DEFAULT_SOUND)!, false);
+  },
+  done: () => { builder.hide(); soundEditBtn.setAttribute('aria-pressed', 'false'); },
+});
+$('kbd').before(builder.el);
+builder.el.classList.add('practice'); // the editor has no sound choice of its own
+soundEditBtn.addEventListener('click', () => {
+  if (builder.el.hidden) {
+    builder.show(soundOf(settings.sound)!, isOwnSound(settings.sound));
+    soundEditBtn.setAttribute('aria-pressed', 'true');
+  } else {
+    builder.hide();
+    soundEditBtn.setAttribute('aria-pressed', 'false');
+  }
+});
+
+fillSoundList();
+soundSel.addEventListener('change', () => {
+  useSound(soundSel.value);
+  if (!builder.el.hidden) builder.show(soundOf(settings.sound)!, isOwnSound(settings.sound));
+  previewSound();
 });
 
 songSel.addEventListener('change', () => selectSong(songSel.value));

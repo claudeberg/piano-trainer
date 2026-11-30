@@ -53,6 +53,14 @@ microphone. Record what you play, on screen or on a real piano, into songs you c
   and the bend (▲1.4). Sliding sideways glides across keys at any time, also
   while bent; a key reached by sliding can be bent too.
 
+- **🎛** (next to the sound) opens the **instrument builder** above the keys,
+  so you can play while you tweak: harmonics (drag the drawbars), attack,
+  decay, sustain level, **sustain fade** (how long a held note takes to die
+  away, or Never), release, loudness, wah and vibrato. Changing a built-in
+  sound makes your own copy (*My instruments*), kept on the device; Copy and
+  Delete manage them. The recorded piano only has fade, release and loudness.
+  Strings, Otamatone and Stylophone now fade within 8–12 s instead of holding
+  forever; the Organ still holds (give your copy a fade if you like).
 - **Pedal** shows a thin panel left of the notes and keys:
   - a **bend wheel**: drag up or down from where you touch, ±2 semitones at
     half its height, added to any bend on the keys; it springs back to the
