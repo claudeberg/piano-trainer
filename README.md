@@ -14,8 +14,36 @@ microphone. Recordings of your playing can be turned into MIDI files.
   learn how *your* piano and microphone sound. Do this once per piano; it is
   stored on the device. **Reset calibration** returns to the defaults.
   Listening also keeps adapting while you play.
-- **● Record / ■ Stop** records, then transcribes to notes in the background:
-  **▶ Play** plays them back, **⬇ MIDI file** saves a standard `.mid`.
+- **● Record / ■ Stop** records from **Keys** (the on-screen keyboard, exact
+  timing) or **Piano** (the microphone, transcribed in the background).
+  **▶ Play** plays it back, **⬇ MIDI file** saves a standard `.mid`,
+  **✎ Edit as song** opens it in the editor (120 BPM; onsets within 50 ms
+  become one chord).
+- **✎ Edit** opens the song editor (built-in songs are copied first);
+  **＋ New** starts an empty song. Your songs are kept on the device and
+  practised like the built-in ones.
+
+### Song editor
+
+A piano roll above the keyboard: each key's notes are directly above it, time
+runs upwards, colour is the hand, opacity the velocity.
+
+- **Step input**: play keys to add notes at the green line, which then moves on
+  by **Length**; keys held together make a chord. **Rest** skips a length.
+  Delete right after entering steps the line back.
+- **Touch**: tap a note to select it (**Multi** adds/removes instead); drag it
+  to move in time and pitch; drag its top edge to change length; tap empty
+  space to place the green line; double-tap to add a note; drag to scroll;
+  hold then drag to select a rectangle; pinch to zoom.
+- **Edit**: undo/redo, cut/copy/paste (at the green line), duplicate,
+  delete, transpose ±1/±12, quantize to **Snap** (selection or whole song),
+  left/right hand, velocity. **Snap** applies to moving and resizing.
+- **Song**: title, BPM, beats per bar, MIDI import/export (export writes the
+  song's tempo, so beats line up in other apps; import reads beats from the
+  file's ticks and its first tempo; time signatures are not read: 4/4).
+- **Keys ◀ ▶ − +** shift and widen the keyboard.
+- Hardware keyboard: ⌘Z / ⇧⌘Z, ⌘A/C/X/V/D, Delete, arrows (↑↓ transpose,
+  ⇧ for octaves; ←→ nudge by Snap), Space plays, Esc deselects.
 - **Any octave** accepts the right note name in any octave.
 - `?debug` in the URL logs every detection to the browser console.
 - On iPad, *Share → Add to Home Screen* runs it full-screen.

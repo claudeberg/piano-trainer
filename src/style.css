@@ -20,6 +20,15 @@
   -webkit-touch-callout: none;
 }
 
+/* Text fields must stay selectable or iOS will not let you type in them. */
+input[type='text'], input[type='number'] {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* Practice and editor views share the page; body.editing picks one. */
+body.editing .practice, body:not(.editing) .editor { display: none !important; }
+
 html, body {
   margin: 0;
   height: 100%;
@@ -54,10 +63,51 @@ select, button {
   background: #2a2f3b;
   border: 1px solid #3a4050;
   border-radius: 10px;
-  padding: 8px 12px;
+  padding: 8px 10px;
   min-height: 44px; /* Apple minimum touch target */
 }
-select { flex: 0 1 260px; min-width: 0; }
+select { flex: 1 1 160px; max-width: 260px; min-width: 0; }
+input[type='text'], input[type='number'] {
+  font: inherit;
+  color: var(--text);
+  background: #2a2f3b;
+  border: 1px solid #3a4050;
+  border-radius: 10px;
+  padding: 8px 10px;
+  min-height: 44px;
+}
+input[type='text'] { flex: 0 1 220px; min-width: 80px; }
+input[type='number'] { width: 72px; }
+button:disabled { opacity: 0.4; }
+button.danger { color: #ff8a8d; }
+.field { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.field select { flex: none; }
+.num { min-width: 3ch; font-variant-numeric: tabular-nums; }
+.edtools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 12px;
+  border-top: 1px solid #2a2f3b;
+  background: var(--panel);
+}
+.edtools .sep { width: 1px; align-self: stretch; background: #3a4050; margin: 0 4px; }
+.edtools .info {
+  /* Fixed share of the row: changing hint text must not re-wrap the toolbar and shift the roll. */
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--muted);
+}
+.edtools #edUndo, .edtools #edRedo { min-width: 44px; font-size: 20px; line-height: 1; }
+#edPlay { min-width: 88px; } /* Play/Stop labels differ in width; a fixed width keeps the row from re-wrapping */
+.edtools input[type='range'] { width: 110px; }
+/* The keyboard is only an input device while editing: give the roll the room. */
+body.editing .kbd-wrap { height: clamp(140px, 26vh, 240px); }
+.roll { display: block; width: 100%; height: 100%; touch-action: none; }
 button[aria-pressed='true'] { background: var(--right); border-color: var(--right); }
 #record[aria-pressed='true'] { background: var(--bad); border-color: var(--bad); }
 button.link { background: none; border: none; color: var(--muted); text-decoration: underline; min-height: 0; padding: 0; }
@@ -91,6 +141,8 @@ button.link { background: none; border: none; color: var(--muted); text-decorati
 
 .stage { flex: 1; position: relative; min-height: 0; padding: 0 8px; }
 .falling { display: block; width: 100%; height: 100%; }
+body.editing .falling { display: none; }
+body:not(.editing) .roll { display: none; }
 
 .done {
   position: absolute;

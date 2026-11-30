@@ -1,6 +1,7 @@
 import { pitchClassName } from '../music/notes';
 import type { NoteEvent } from '../music/score';
 import { keyLayout, type KeyRect } from './layout';
+import { roundRect } from './canvas';
 
 /**
  * Falling-notes view: each note is a bar above its key, its length its
@@ -72,7 +73,10 @@ export class FallingNotes {
     const dt = Math.min(0.1, (now - this.lastT) / 1000);
     this.lastT = now;
     const d = this.target - this.beat;
-    this.beat = Math.abs(d) < 1e-3 ? this.target : this.beat + d * Math.min(1, dt * FOLLOW_PER_S);
+    // A non-finite target (no current step: Infinity) is jumped to. Easing towards
+    // it gives NaN (Infinity * 0 when dt = 0 on the first frame) and the loop never
+    // settled: measured 60 frames/s forever on an empty song.
+    this.beat = !Number.isFinite(this.target) || Math.abs(d) < 1e-3 ? this.target : this.beat + d * Math.min(1, dt * FOLLOW_PER_S);
     this.draw();
     this.raf = this.beat !== this.target ? requestAnimationFrame((t) => this.frame(t)) : 0;
   }
@@ -117,15 +121,4 @@ export class FallingNotes {
     }
     c.globalAlpha = 1;
   }
-}
-
-function roundRect(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
-  const rr = Math.min(r, w / 2, h / 2);
-  c.beginPath();
-  c.moveTo(x + rr, y);
-  c.arcTo(x + w, y, x + w, y + h, rr);
-  c.arcTo(x + w, y + h, x, y + h, rr);
-  c.arcTo(x, y + h, x, y, rr);
-  c.arcTo(x, y, x + w, y, rr);
-  c.closePath();
 }

@@ -24,8 +24,9 @@ export function keyLayout(low: number, high: number): KeyRect[] {
   return out;
 }
 
-/** Keyboard range for a set of notes: whole octaves C..B, at least two octaves. */
+/** Keyboard range for a set of notes: whole octaves C..B, at least two octaves (C3..B4 if none). */
 export function rangeFor(notes: readonly number[]): [number, number] {
+  if (!notes.length) return [48, 71];
   const min = Math.min(...notes);
   const max = Math.max(...notes);
   const low = Math.floor(min / 12) * 12;

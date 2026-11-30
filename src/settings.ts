@@ -3,16 +3,19 @@
 import type { Hand } from './music/score';
 
 export type HandChoice = 'L' | 'R' | 'LR';
+/** Record the on-screen keys directly, or a real piano through the microphone. */
+export type RecordSource = 'keys' | 'mic';
 
 export interface Settings {
   songId: string;
   hands: HandChoice;
   ignoreOctave: boolean;
+  recSource: RecordSource;
 }
 
 const KEY = 'piano-trainer.settings.v2';
 const TEMPLATES_KEY = 'piano-trainer.templates.v1';
-const DEFAULTS: Settings = { songId: 'c-scale', hands: 'LR', ignoreOctave: false };
+const DEFAULTS: Settings = { songId: 'c-scale', hands: 'LR', ignoreOctave: false, recSource: 'keys' };
 
 export function handsOf(c: HandChoice): Set<Hand> {
   return new Set(c === 'LR' ? ['L', 'R'] : [c]);
@@ -25,6 +28,7 @@ export function loadSettings(): Settings {
       songId: typeof p.songId === 'string' ? p.songId : DEFAULTS.songId,
       hands: p.hands === 'L' || p.hands === 'R' || p.hands === 'LR' ? p.hands : DEFAULTS.hands,
       ignoreOctave: typeof p.ignoreOctave === 'boolean' ? p.ignoreOctave : DEFAULTS.ignoreOctave,
+      recSource: p.recSource === 'keys' || p.recSource === 'mic' ? p.recSource : DEFAULTS.recSource,
     };
   } catch {
     return { ...DEFAULTS };

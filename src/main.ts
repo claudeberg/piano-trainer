@@ -2,19 +2,26 @@ import './style.css';
 import { SONGS, type Song } from './music/songs';
 import { buildSteps, type Hand } from './music/score';
 import { writeMidi, type MidiNote } from './music/midiFile';
+import {
+  loadUserSongs, saveUserSongs, toSong, copyOf, fromRecording, newSongId, DEFAULT_VELOCITY,
+  type UserSong,
+} from './music/userSongs';
 import { PracticeSession } from './practice';
 import { Keyboard } from './ui/keyboard';
 import { FallingNotes } from './ui/fallingNotes';
 import { rangeFor } from './ui/layout';
 import { Synth } from './audio/synth';
+import { Player } from './audio/player';
 import { MicCapture } from './audio/capture';
 import { StreamResampler } from './audio/resample';
 import { Listener } from './audio/listener';
 import { NoteDictionary } from './audio/nmf';
 import { SAMPLE_RATE } from './audio/spectrum';
 import { WaitDriver, CalibrationDriver, type DriverMove } from './audio/waitDriver';
-import { loadSettings, saveSettings, loadTemplates, saveTemplates, handsOf, type HandChoice } from './settings';
+import { loadSettings, saveSettings, loadTemplates, saveTemplates, handsOf, type HandChoice, type RecordSource } from './settings';
 import { disableZoom } from './ui/noZoom';
+import { EditorPanel } from './ui/editorPanel';
+import { download, fileStamp } from './ui/download';
 
 disableZoom();
 
@@ -25,6 +32,10 @@ const listenBtn = $<HTMLButtonElement>('listen');
 const calBtn = $<HTMLButtonElement>('calibrate');
 const recBtn = $<HTMLButtonElement>('record');
 const handBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-hands]')];
+const recSrcBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-rec]')];
+/** Tempo given to songs made from recordings and copies of built-in songs (beats are then 0.5 s / 0.6 s). */
+const RECORDING_BPM = 120;
+const COPY_BPM = 100;
 
 /** ?debug logs every detection and move to the console (for diagnosing a real piano). */
 const DEBUG = new URLSearchParams(location.search).has('debug');
@@ -61,9 +72,45 @@ let resampler: StreamResampler | null = null;
 let recording = false;
 let recorded: Float32Array[] = [];
 let lastNotes: MidiNote[] = [];
+/** Screen-key recording: start time (ms) and the notes still held. */
+let keyRecStart = 0;
+const keyRecHeld = new Map<number, number>();
+let player: Player | null = null;
+
+// ---- songs: built-in plus the user's own ----
+let userSongs = loadUserSongs();
+const findSong = (id: string): Song | undefined => {
+  const u = userSongs.find((x) => x.id === id);
+  return u ? toSong(u) : SONGS.find((x) => x.id === id);
+};
+
+function fillSongList(): void {
+  songSel.replaceChildren();
+  const group = (label: string, list: { id: string; title: string }[]) => {
+    if (!list.length) return;
+    const g = document.createElement('optgroup');
+    g.label = label;
+    for (const x of list) g.append(new Option(x.title, x.id));
+    songSel.append(g);
+  };
+  group('Songs', SONGS);
+  group('My songs', userSongs);
+  songSel.value = song?.id ?? settings.songId;
+}
+
+function persistSongs(): void {
+  if (!saveUserSongs(userSongs)) showError('Could not save your songs on this device (storage full, or private browsing).');
+}
+
+function selectSong(id: string): void {
+  settings.songId = id;
+  saveSettings(settings);
+  loadSong(findSong(id) ?? SONGS[0]);
+  fillSongList();
+}
 
 // ---- song / session ----
-let song: Song;
+let song: Song | undefined;
 let session: PracticeSession;
 type Mode = 'idle' | 'listen' | 'calibrate';
 let mode: Mode = 'idle';
@@ -72,13 +119,23 @@ let driver: WaitDriver | CalibrationDriver | null = null;
 const falling = new FallingNotes();
 $('stage').prepend(falling.el);
 const keyboard = new Keyboard(
-  (midi) => { audio().synth.noteOn(midi); applyMoves([{ midi, t: 0, result: session.play(midi) }]); },
-  (midi) => synth?.noteOff(midi),
+  (midi) => {
+    audio().synth.noteOn(midi);
+    if (editor.active) editor.keyDown(midi);
+    else if (recording && settings.recSource === 'keys') keyRecHeld.set(midi, performance.now());
+    else applyMoves([{ midi, t: 0, result: session.play(midi) }]);
+  },
+  (midi) => {
+    synth?.noteOff(midi);
+    editor.keyUp(midi);
+    endKeyNote(midi, performance.now());
+  },
 );
 $('kbd').append(keyboard.el);
 
 function loadSong(s: Song): void {
   song = s;
+  songSel.value = s.id;
   const hands = handsOf(settings.hands);
   session = new PracticeSession(buildSteps(s.events, hands), { ignoreOctave: settings.ignoreOctave });
   const [lo, hi] = rangeFor(s.events.map((e) => e.midi));
@@ -132,9 +189,14 @@ function render(): void {
   calBtn.setAttribute('aria-pressed', String(mode === 'calibrate'));
   recBtn.setAttribute('aria-pressed', String(recording));
   recBtn.textContent = recording ? '■ Stop' : '● Record';
+  recSrcBtns.forEach((b) => {
+    b.setAttribute('aria-checked', String(b.dataset.rec === settings.recSource));
+    b.disabled = recording;
+  });
+  $<HTMLButtonElement>('edit').disabled = $<HTMLButtonElement>('newSong').disabled = recording;
   $('meter').hidden = !mic?.running;
 
-  $('done').hidden = !session.finished;
+  $('done').hidden = !session.finished || session.steps.length === 0;
   if (session.finished) {
     const m = session.mistakes;
     $('doneText').textContent = m === 0 ? 'Done, no mistakes!' : `Done, ${m} mistake${m === 1 ? '' : 's'}.`;
@@ -200,20 +262,43 @@ async function setMode(m: Mode): Promise<void> {
 }
 
 // ---- recording -> MIDI ----
+function endKeyNote(midi: number, now: number): void {
+  const t = keyRecHeld.get(midi);
+  if (t === undefined) return;
+  keyRecHeld.delete(midi);
+  lastNotes.push({ midi, start: (t - keyRecStart) / 1000, duration: (now - t) / 1000, velocity: DEFAULT_VELOCITY });
+}
+
+function showRecording(seconds: number): void {
+  $('recText').textContent = `${lastNotes.length} notes in ${seconds.toFixed(1)} s`;
+  $('recPlay').hidden = $('recSave').hidden = $('recEdit').hidden = lastNotes.length === 0;
+}
+
 async function toggleRecord(): Promise<void> {
   if (!recording) {
-    if (!(await ensureMic())) return;
+    player?.stop();
+    if (settings.recSource === 'mic' && !(await ensureMic())) return;
     recorded = [];
+    lastNotes = [];
+    keyRecHeld.clear();
+    keyRecStart = performance.now();
     recording = true;
     $('recPanel').hidden = false;
-    $('recText').textContent = 'Recording…';
-    $('recPlay').hidden = $('recSave').hidden = true;
+    $('recText').textContent = settings.recSource === 'keys' ? 'Recording the keys…' : 'Recording the piano…';
+    $('recPlay').hidden = $('recSave').hidden = $('recEdit').hidden = true;
     render();
     return;
   }
   recording = false;
   releaseMicIfUnused();
   render();
+  if (settings.recSource === 'keys') {
+    const now = performance.now();
+    for (const m of [...keyRecHeld.keys()]) endKeyNote(m, now);
+    lastNotes.sort((a, b) => a.start - b.start);
+    showRecording((now - keyRecStart) / 1000);
+    return;
+  }
   const total = recorded.reduce((n, a) => n + a.length, 0);
   const pcm = new Float32Array(total);
   let off = 0;
@@ -225,29 +310,77 @@ async function toggleRecord(): Promise<void> {
     if (e.data.progress !== undefined) $('recText').textContent = `Transcribing… ${Math.round(e.data.progress * 100)} %`;
     if (e.data.notes) {
       lastNotes = e.data.notes;
-      $('recText').textContent = `${lastNotes.length} notes in ${(total / SAMPLE_RATE).toFixed(1)} s`;
-      $('recPlay').hidden = $('recSave').hidden = lastNotes.length === 0;
+      showRecording(total / SAMPLE_RATE);
       worker.terminate();
     }
   };
   worker.postMessage({ audio: pcm, templates: calibrated ? dict.rows() : null }, [pcm.buffer]);
 }
 
-function playBack(): void {
-  const s = audio().synth;
-  for (const n of lastNotes) {
-    window.setTimeout(() => s.noteOn(n.midi), 100 + n.start * 1000);
-    window.setTimeout(() => s.noteOff(n.midi), 100 + (n.start + n.duration) * 1000);
-  }
+function togglePlayBack(): void {
+  player ??= new Player(audio().synth);
+  if (player.playing) { player.stop(); return; }
+  $('recPlay').textContent = '■ Stop';
+  player.play(lastNotes, 0, () => {}, () => { $('recPlay').textContent = '▶ Play'; });
 }
 
-function saveMidi(): void {
-  const blob = new Blob([writeMidi(lastNotes)], { type: 'audio/midi' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `piano-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.mid`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+function recordingAsSong(): void {
+  player?.stop();
+  const u: UserSong = {
+    id: newSongId(),
+    title: `Recording ${new Date().toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}`,
+    bpm: RECORDING_BPM,
+    beatsPerBar: 4,
+    notes: fromRecording(lastNotes, RECORDING_BPM),
+  };
+  userSongs.push(u);
+  persistSongs();
+  $('recPanel').hidden = true;
+  openEditor(u);
+}
+
+// ---- song editor ----
+const editor = new EditorPanel({
+  synth: () => audio().synth,
+  save: () => persistSongs(),
+  imported: (u) => { userSongs.push(u); persistSongs(); openEditor(u); },
+  deleted: (u) => {
+    userSongs = userSongs.filter((x) => x.id !== u.id);
+    persistSongs();
+    document.body.classList.remove('editing');
+    selectSong(SONGS[0].id);
+  },
+  closed: (u) => {
+    document.body.classList.remove('editing');
+    selectSong(u.id);
+  },
+  setKeys: (lo, hi) => { keyboard.setRange(lo, hi); keyboard.setTargets(new Map()); },
+  error: showError,
+});
+
+function openEditor(u: UserSong): void {
+  void setMode('idle');
+  player?.stop();
+  document.body.classList.add('editing');
+  editor.open(u, $('stage'));
+}
+
+function editCurrent(): void {
+  const s = song ?? SONGS[0];
+  let u = userSongs.find((x) => x.id === s.id);
+  if (!u) {
+    u = copyOf(s, COPY_BPM);
+    userSongs.push(u);
+    persistSongs();
+  }
+  openEditor(u);
+}
+
+function newSong(): void {
+  const u: UserSong = { id: newSongId(), title: 'New song', bpm: COPY_BPM, beatsPerBar: 4, notes: [] };
+  userSongs.push(u);
+  persistSongs();
+  openEditor(u);
 }
 
 function showError(msg: string | null): void {
@@ -256,20 +389,21 @@ function showError(msg: string | null): void {
 }
 
 // ---- wiring ----
-for (const s of SONGS) songSel.add(new Option(s.title, s.id));
-songSel.value = (SONGS.find((s) => s.id === settings.songId) ?? SONGS[0]).id;
 octaveBox.checked = settings.ignoreOctave;
 
-songSel.addEventListener('change', () => {
-  settings.songId = songSel.value;
-  saveSettings(settings);
-  loadSong(SONGS.find((s) => s.id === songSel.value)!);
-});
+songSel.addEventListener('change', () => selectSong(songSel.value));
 handBtns.forEach((b) => b.addEventListener('click', () => {
   settings.hands = b.dataset.hands as HandChoice;
   saveSettings(settings);
-  loadSong(song);
+  loadSong(song!);
 }));
+recSrcBtns.forEach((b) => b.addEventListener('click', () => {
+  settings.recSource = b.dataset.rec as RecordSource;
+  saveSettings(settings);
+  render();
+}));
+$('edit').addEventListener('click', editCurrent);
+$('newSong').addEventListener('click', newSong);
 octaveBox.addEventListener('change', () => {
   settings.ignoreOctave = octaveBox.checked;
   session.options.ignoreOctave = octaveBox.checked;
@@ -281,8 +415,9 @@ $('again').addEventListener('click', restart);
 listenBtn.addEventListener('click', () => void setMode(mode === 'listen' ? 'idle' : 'listen'));
 calBtn.addEventListener('click', () => void setMode(mode === 'calibrate' ? 'idle' : 'calibrate'));
 recBtn.addEventListener('click', () => void toggleRecord());
-$('recPlay').addEventListener('click', playBack);
-$('recSave').addEventListener('click', saveMidi);
+$('recPlay').addEventListener('click', togglePlayBack);
+$('recSave').addEventListener('click', () => download(writeMidi(lastNotes), 'audio/midi', `${fileStamp()}.mid`));
+$('recEdit').addEventListener('click', recordingAsSong);
 $('resetCal').addEventListener('click', () => {
   saveTemplates(null);
   dict = new NoteDictionary();
@@ -294,7 +429,11 @@ $('resetCal').addEventListener('click', () => {
 
 // Release the microphone when the page is hidden (iOS keeps its indicator on otherwise).
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { recording = false; void setMode('idle'); mic?.stop(); }
+  if (!document.hidden) return;
+  if (recording) void toggleRecord(); // keep what was recorded so far
+  void setMode('idle');
+  mic?.stop();
+  editor.flushSave();
 });
 
-loadSong(SONGS.find((s) => s.id === settings.songId) ?? SONGS[0]);
+selectSong(findSong(settings.songId) ? settings.songId : SONGS[0].id);

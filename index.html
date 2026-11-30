@@ -12,8 +12,10 @@
     <title>Piano Trainer</title>
   </head>
   <body>
-    <header class="bar">
+    <header class="bar practice">
       <select id="song" aria-label="Song"></select>
+      <button id="edit" type="button" title="Edit this song (built-in songs are copied first)">✎ Edit</button>
+      <button id="newSong" type="button" title="New empty song">＋ New</button>
       <div class="seg" role="radiogroup" aria-label="Hands">
         <button type="button" data-hands="L" role="radio">Left</button>
         <button type="button" data-hands="R" role="radio">Right</button>
@@ -25,9 +27,65 @@
       <button id="listen" type="button" aria-pressed="false">🎤 Listen</button>
       <button id="calibrate" type="button" aria-pressed="false">Calibrate</button>
       <button id="record" type="button" aria-pressed="false">● Record</button>
+      <div class="seg" role="radiogroup" aria-label="Record from">
+        <button type="button" data-rec="keys" role="radio">Keys</button>
+        <button type="button" data-rec="mic" role="radio">Piano</button>
+      </div>
     </header>
 
-    <section class="status">
+    <header class="bar editor">
+      <button id="edDone" type="button">‹ Done</button>
+      <input id="edTitle" type="text" aria-label="Song title" maxlength="80" />
+      <label class="field">BPM <input id="edBpm" type="number" min="20" max="300" step="1" inputmode="numeric" /></label>
+      <label class="field">Beats per bar <input id="edBeats" type="number" min="1" max="12" step="1" inputmode="numeric" /></label>
+      <span class="spacer"></span>
+      <button id="edImport" type="button">Import MIDI</button>
+      <input id="edFile" type="file" accept=".mid,.midi,audio/midi,audio/x-midi" hidden />
+      <button id="edExport" type="button">Export MIDI</button>
+      <button id="edDelete" type="button" class="danger">Delete song</button>
+    </header>
+
+    <section class="edtools editor">
+      <button id="edUndo" type="button" title="Undo (⌘Z)" aria-label="Undo">↶</button>
+      <button id="edRedo" type="button" title="Redo (⇧⌘Z)" aria-label="Redo">↷</button>
+      <button id="edPlay" type="button" title="Play from the green line (space)">▶ Play</button>
+      <span class="sep"></span>
+      <label class="field">Snap <select id="edGrid"></select></label>
+      <label class="field">Length <select id="edLen"></select></label>
+      <button id="edRest" type="button" title="Move the green line on by one note length">Rest</button>
+      <span class="sep"></span>
+      <button id="edMulti" type="button" aria-pressed="false" title="Tap notes to add or remove them from the selection">Multi</button>
+      <button id="edAll" type="button" title="⌘A">All</button>
+      <span class="sep"></span>
+      <button id="edCut" type="button" data-sel>Cut</button>
+      <button id="edCopy" type="button" data-sel>Copy</button>
+      <button id="edPaste" type="button" title="Paste at the green line">Paste</button>
+      <button id="edDup" type="button" data-sel title="⌘D">Duplicate</button>
+      <button id="edDel" type="button" data-sel class="danger">Delete</button>
+    </section>
+
+    <section class="edtools editor">
+      <button id="edOctDown" type="button" data-sel title="⇧↓">−8va</button>
+      <button id="edDown" type="button" data-sel title="↓">−1</button>
+      <button id="edUp" type="button" data-sel title="↑">+1</button>
+      <button id="edOctUp" type="button" data-sel title="⇧↑">+8va</button>
+      <button id="edQuant" type="button" title="Snap starts and lengths to the Snap value (selection, or the whole song)">Quantize</button>
+      <span class="sep"></span>
+      <div class="seg" role="group" aria-label="Hand">
+        <button id="edHandL" type="button" data-sel>Left</button>
+        <button id="edHandR" type="button" data-sel>Right</button>
+      </div>
+      <label class="field">Velocity <input id="edVel" type="range" min="1" max="127" data-sel /> <span id="edVelVal" class="num"></span></label>
+      <span id="edInfo" class="info"></span>
+      <span class="field">Keys
+        <button id="edKeysDown" type="button" title="Show lower keys" aria-label="Lower keys">◀</button>
+        <button id="edKeysUp" type="button" title="Show higher keys" aria-label="Higher keys">▶</button>
+        <button id="edKeysLess" type="button" title="Fewer octaves" aria-label="Fewer octaves">−</button>
+        <button id="edKeysMore" type="button" title="More octaves" aria-label="More octaves">+</button>
+      </span>
+    </section>
+
+    <section class="status practice">
       <span id="progress"></span>
       <span id="mistakes"></span>
       <span id="mode" class="mode"></span>
@@ -37,16 +95,17 @@
       <span id="build" class="build"></span>
     </section>
 
-    <section id="recPanel" class="recpanel" hidden>
+    <section id="recPanel" class="recpanel practice" hidden>
       <span id="recText"></span>
       <button id="recPlay" type="button" hidden>▶ Play</button>
       <button id="recSave" type="button" hidden>⬇ MIDI file</button>
+      <button id="recEdit" type="button" hidden>✎ Edit as song</button>
     </section>
 
     <p id="error" class="error" hidden></p>
 
     <main id="stage" class="stage">
-      <div id="done" class="done" hidden>
+      <div id="done" class="done practice" hidden>
         <p id="doneText"></p>
         <button id="again" type="button">Play again</button>
       </div>

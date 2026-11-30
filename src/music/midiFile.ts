@@ -2,10 +2,11 @@
  * Standard MIDI File (SMF) writer and minimal reader.
  * Spec: MIDI 1.0 "Standard MIDI Files 1.0" (MIDI Manufacturers Association).
  *
- * Writer: format 0, one track, PPQ ticks per quarter note at a fixed tempo,
- * so seconds map to ticks exactly: ticks = seconds * PPQ * 1e6 / TEMPO_US.
- * Reader: formats 0/1, note on/off on any channel, tempo changes honoured;
- * enough to read reference transcriptions in tests.
+ * Writer: format 0, one track, PPQ ticks per quarter note at one tempo, so
+ * seconds map to ticks exactly: ticks = seconds * PPQ * 1e6 / tempoUs.
+ * Reader: formats 0/1, note on/off on any channel, tempo changes honoured.
+ * readMidi gives seconds; readMidiBeats gives quarter-note positions straight
+ * from the ticks (independent of tempo) plus the first tempo, for editing.
  */
 export interface MidiNote {
   midi: number;
@@ -18,7 +19,7 @@ export interface MidiNote {
 }
 
 const PPQ = 480;
-const TEMPO_US = 500_000; // 120 BPM
+const DEFAULT_BPM = 120; // SMF default tempo when a file has no tempo event
 
 function varLen(n: number): number[] {
   const bytes = [n & 0x7f];
@@ -26,11 +27,13 @@ function varLen(n: number): number[] {
   return bytes;
 }
 
-export function writeMidi(notes: readonly MidiNote[]): Uint8Array<ArrayBuffer> {
-  const toTicks = (s: number) => Math.max(0, Math.round((s * PPQ * 1e6) / TEMPO_US));
+/** Notes in seconds; bpm sets the tempo event, so beats in the file line up with the song's beats. */
+export function writeMidi(notes: readonly MidiNote[], bpm = DEFAULT_BPM): Uint8Array<ArrayBuffer> {
+  const tempoUs = Math.round(60e6 / bpm);
+  const toTicks = (s: number) => Math.max(0, Math.round((s * PPQ * 1e6) / tempoUs));
   type Ev = { tick: number; order: number; bytes: number[] };
   const evs: Ev[] = [
-    { tick: 0, order: 0, bytes: [0xff, 0x51, 0x03, (TEMPO_US >> 16) & 0xff, (TEMPO_US >> 8) & 0xff, TEMPO_US & 0xff] },
+    { tick: 0, order: 0, bytes: [0xff, 0x51, 0x03, (tempoUs >> 16) & 0xff, (tempoUs >> 8) & 0xff, tempoUs & 0xff] },
     { tick: 0, order: 0, bytes: [0xc0, 0x00] }, // program 0: Acoustic Grand Piano
   ];
   for (const n of notes) {
@@ -56,7 +59,9 @@ export function writeMidi(notes: readonly MidiNote[]): Uint8Array<ArrayBuffer> {
   ]);
 }
 
-export function readMidi(data: Uint8Array): MidiNote[] {
+type Raw = { tick: number; kind: 'on' | 'off' | 'tempo'; ch?: number; key?: number; vel?: number; tempo?: number };
+
+function parseMidi(data: Uint8Array): { division: number; raws: Raw[] } {
   let p = 0;
   const u32 = () => ((data[p++] << 24) | (data[p++] << 16) | (data[p++] << 8) | data[p++]) >>> 0;
   const u16 = () => (data[p++] << 8) | data[p++];
@@ -71,7 +76,6 @@ export function readMidi(data: Uint8Array): MidiNote[] {
   p = hstart + hlen;
 
   // Collect (tick, event) across tracks, plus tempo map.
-  type Raw = { tick: number; kind: 'on' | 'off' | 'tempo'; ch?: number; key?: number; vel?: number; tempo?: number };
   const raws: Raw[] = [];
   for (let t = 0; t < ntracks; t++) {
     if (u32() !== 0x4d54726b) throw new Error('Bad track chunk');
@@ -110,23 +114,44 @@ export function readMidi(data: Uint8Array): MidiNote[] {
     p = end;
   }
   raws.sort((a, b) => a.tick - b.tick || (a.kind === 'tempo' ? -1 : 0));
+  return { division, raws };
+}
 
-  let tempo = 500_000, lastTick = 0, seconds = 0;
+/** Pair note-ons with note-offs; `at` maps a raw event to the time unit wanted. */
+function pairNotes(raws: readonly Raw[], at: (r: Raw) => number): MidiNote[] {
   const open = new Map<string, { start: number; vel: number }[]>();
   const notes: MidiNote[] = [];
   for (const r of raws) {
-    seconds += ((r.tick - lastTick) * tempo) / 1e6 / division;
-    lastTick = r.tick;
-    if (r.kind === 'tempo') { tempo = r.tempo!; continue; }
+    const t = at(r);
+    if (r.kind === 'tempo') continue;
     const id = `${r.ch}:${r.key}`;
     if (r.kind === 'on') {
       const list = open.get(id) ?? [];
-      list.push({ start: seconds, vel: r.vel! });
+      list.push({ start: t, vel: r.vel! });
       open.set(id, list);
     } else {
       const s = open.get(id)?.shift();
-      if (s) notes.push({ midi: r.key!, start: s.start, duration: seconds - s.start, velocity: s.vel });
+      if (s) notes.push({ midi: r.key!, start: s.start, duration: t - s.start, velocity: s.vel });
     }
   }
   return notes.sort((a, b) => a.start - b.start || a.midi - b.midi);
+}
+
+/** Notes with start and duration in seconds (tempo map applied). */
+export function readMidi(data: Uint8Array): MidiNote[] {
+  const { division, raws } = parseMidi(data);
+  let tempo = 500_000, lastTick = 0, seconds = 0;
+  return pairNotes(raws, (r) => {
+    seconds += ((r.tick - lastTick) * tempo) / 1e6 / division;
+    lastTick = r.tick;
+    if (r.kind === 'tempo') tempo = r.tempo!;
+    return seconds;
+  });
+}
+
+/** Notes with start and duration in quarter notes, and the file's first tempo. */
+export function readMidiBeats(data: Uint8Array): { bpm: number; notes: MidiNote[] } {
+  const { division, raws } = parseMidi(data);
+  const tempo = raws.find((r) => r.kind === 'tempo')?.tempo;
+  return { bpm: tempo ? 60e6 / tempo : DEFAULT_BPM, notes: pairNotes(raws, (r) => r.tick / division) };
 }
