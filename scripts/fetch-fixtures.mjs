@@ -9,6 +9,7 @@
 //   model output, not hand-annotated ground truth.
 import { mkdir, writeFile, access } from 'node:fs/promises';
 import { join } from 'node:path';
+import { MODEL_BASE, MODEL_FILES } from '../src/audio/neural/model.ts'; // run with tsx (npm run fixtures)
 
 const DIR = new URL('../tests/fixtures/', import.meta.url).pathname;
 const SAL = 'https://raw.githubusercontent.com/Tonejs/audio/master/salamander/';
@@ -22,9 +23,11 @@ const files = [
   ...names.map((n) => [`${SAL}${n}.mp3`, `salamander/${n}.mp3`]),
   [`${LISZT}cut_liszt.mp3`, 'cut_liszt.mp3'],
   [`${LISZT}cut_liszt.mid`, 'cut_liszt.mid'],
+  ...MODEL_FILES.map((n) => [`${MODEL_BASE}${n}`, `amt/${n}`]),
 ];
 
 await mkdir(join(DIR, 'salamander'), { recursive: true });
+await mkdir(join(DIR, 'amt'), { recursive: true });
 for (const [url, rel] of files) {
   const out = join(DIR, rel);
   try { await access(out); continue; } catch { /* missing: download */ }

@@ -8,12 +8,18 @@ import { DEFAULT_TIMING, WINDOW_CHOICES, SPEED_MIN, SPEED_MAX, type TimingOption
 export type HandChoice = 'L' | 'R' | 'LR';
 /** What Record records: the on-screen keys, or a real piano through the microphone. */
 export type RecordSource = 'keys' | 'mic';
+/**
+ * What listens to the piano (practice and recording): the built-in detector,
+ * or piano-listener's neural model (a 54 MB download, see audio/neural/).
+ */
+export type ListenerChoice = 'builtin' | 'neural';
 
 export interface Settings {
   songId: string;
   hands: HandChoice;
   ignoreOctave: boolean;
   recSource: RecordSource;
+  listener: ListenerChoice;
   /** Sound of the on-screen keyboard and playback. */
   sound: SoundId;
   /** Early/late rules, timing window and speed (see timing.ts). */
@@ -29,7 +35,7 @@ export interface KeyRange { fit: boolean; low: number; high: number }
 const KEY = 'piano-trainer.settings.v2';
 const TEMPLATES_KEY = 'piano-trainer.templates.v1';
 const DEFAULTS: Settings = {
-  songId: 'c-scale', hands: 'LR', ignoreOctave: false, recSource: 'keys', sound: DEFAULT_SOUND,
+  songId: 'c-scale', hands: 'LR', ignoreOctave: false, recSource: 'keys', listener: 'builtin', sound: DEFAULT_SOUND,
   timing: { ...DEFAULT_TIMING }, timingMarks: false,
   keys: { fit: true, low: 48, high: 83 }, // C3..B5 when first switched off "fit"
 };
@@ -46,6 +52,7 @@ export function loadSettings(): Settings {
       hands: p.hands === 'L' || p.hands === 'R' || p.hands === 'LR' ? p.hands : DEFAULTS.hands,
       ignoreOctave: typeof p.ignoreOctave === 'boolean' ? p.ignoreOctave : DEFAULTS.ignoreOctave,
       recSource: p.recSource === 'keys' || p.recSource === 'mic' ? p.recSource : DEFAULTS.recSource,
+      listener: p.listener === 'builtin' || p.listener === 'neural' ? p.listener : DEFAULTS.listener,
       sound: isSoundId(p.sound) ? p.sound : DEFAULTS.sound,
       timing: loadTiming(p as Partial<Settings> & { catchUp?: unknown }),
       timingMarks: typeof p.timingMarks === 'boolean' ? p.timingMarks : DEFAULTS.timingMarks,

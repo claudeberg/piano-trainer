@@ -3,43 +3,13 @@
 // same Salamander piano, so these numbers are optimistic for other pianos;
 // see the cross-instrument test at the end.
 import { describe, it, expect, beforeAll } from 'vitest';
-import { Listener } from '../src/audio/listener';
 import { SAMPLE_RATE } from '../src/audio/spectrum';
 import { StreamResampler } from '../src/audio/resample';
-import { WaitDriver } from '../src/audio/waitDriver';
-import { PracticeSession } from '../src/practice';
-import { buildSteps, parseVoice, type Hand, type NoteEvent } from '../src/music/score';
+import { parseVoice, type Hand } from '../src/music/score';
 import { SONGS } from '../src/music/songs';
 import { nameToMidi } from '../src/music/notes';
 import { haveFixtures, SalamanderPiano, type RealStrike } from './real';
-
-export function listen(events: NoteEvent[], hands: Set<Hand>, audio: Float32Array) {
-  const session = new PracticeSession(buildSteps(events, hands), { ignoreOctave: false });
-  const driver = new WaitDriver(session);
-  const listener = new Listener();
-  const latencies: number[] = [];
-  const CHUNK = 128; // AudioWorklet render quantum
-  for (let i = 0; i < audio.length; i += CHUNK) {
-    listener.push(audio.subarray(i, i + CHUNK), () => driver.candidates(), (r) => {
-      for (const m of driver.feed(r.onsets)) if (m.result !== 'wrong') latencies.push(listener.time - m.t);
-    });
-  }
-  return { pos: session.position, total: session.steps.length, mistakes: session.mistakes, latencies };
-}
-
-export function performance(songId: string, hands: Set<Hand>, bpm: number, jitterMs: number) {
-  const song = SONGS.find((s) => s.id === songId)!;
-  const beat = 60 / bpm;
-  let seed = 7;
-  const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32) * 2 - 1;
-  const strikes: RealStrike[] = song.events.filter((e) => hands.has(e.hand)).map((e) => ({
-    midi: e.midi,
-    at: 0.6 + e.start * beat + (jitterMs / 1000) * rnd(),
-    until: 0.6 + (e.start + e.dur) * beat - 0.03,
-    gain: (e.hand === 'L' ? 0.2 : 0.3) * (0.8 + 0.2 * rnd()),
-  }));
-  return { events: song.events, strikes };
-}
+import { listen, performance } from './listen.helpers';
 
 // Each test analyses up to ~40 s of audio; allow 60 s per test (default is 5 s).
 describe.runIf(haveFixtures)('wait-mode listening on real piano recordings (Salamander Yamaha C5)', { timeout: 60_000 }, () => {

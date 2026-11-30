@@ -11,7 +11,9 @@ microphone. Record what you play, on screen or on a real piano, into songs you c
 ## Use
 
 - **Song** and **Left / Right / Both** choose what to practise.
-- **🎤 Listen** listens to a real piano (allow the microphone).
+- **🎤 Listen** listens to a real piano (allow the microphone). Next to it,
+  choose the listener: **Built-in** (default) or **Neural** (a 54 MB model,
+  downloaded once and kept on the device; see below).
 - **Timing** sets how strict the song is, and **Keys** which part of the
   piano is shown:
   - *Early press* (a right note before its timing window): **Nothing**
@@ -88,6 +90,35 @@ nearest recording, re-pitched by at most a semitone. Until they have loaded
 
 ## How listening works
 
+There are two listeners, chosen next to **🎤 Listen**; the choice is used for
+practising and for recording the piano.
+
+### Neural listener
+
+The realtime part of [piano-listener](https://github.com/claudeberg/piano-listener)
+(copied in `src/audio/neural/`, see `SOURCE.md` there): the streaming piano
+transcriber of Kwon, Jeong & Nam (ISMIR 2020), weights from
+[jdasam/online_amt](https://github.com/jdasam/online_amt) (MIT), on
+onnxruntime-web (WASM, one thread) in a Web Worker. 16 kHz, 229-band log-mel
+frames every 32 ms, a CNN + LSTM with 5 states per key. It decides every key
+itself, without the song, and reports a strike about 165 ms after it happens
+(the time is corrected for that, so timing is judged at the strike).
+
+- The model (`amt-step.onnx`, 53.7 MB) is downloaded from piano-listener's
+  GitHub Pages site on first use and kept in the browser's Cache Storage;
+  onnxruntime's WASM (14.8 MB) comes with this site, loaded only then.
+- Silence gate: the model is not run after 3.2 s below 0.005 peak-to-peak
+  (online_amt uses 0.05, which lost a piano peaking at −35 dBFS).
+- Judging: a heard note an octave, octave + fifth or two octaves above a note
+  heard up to 100 ms before it is taken as that note's overtone ghost: it can
+  complete a chord containing it, but never counts as a mistake nor plays the
+  next step. Otherwise every heard note counts (no neighbourhood or octave
+  rules, which the built-in listener needs for NMF).
+- Calibration does not apply (no templates): **Calibrate** is hidden.
+- Recorded notes get velocity 80 (the model reports no loudness).
+
+### Built-in listener
+
 All signal processing is implemented in this repository (no third-party
 audio or ML code), following published methods:
 
@@ -121,6 +152,21 @@ audio or ML code), following published methods:
 Test audio is rendered from real single-note recordings of one piano (the
 same one the default templates come from), so these numbers are optimistic
 for other pianos. Listen to examples via `npm run fixtures` + the tests.
+
+Neural listener (`tests/neural.real.test.ts`, same material):
+
+| | result |
+|---|---|
+| Wait mode, 7 songs, both hands, ±25 ms timing | 6 complete with 0 false mistakes; Ode to Joy stalls at step 8 (C3 struck with C4 not heard once; the simulation does not replay) |
+| Für Elise right hand at 140 BPM | complete, 0 false mistakes |
+| Response after a strike (median) | 164 ms |
+| Recording the piano, onset F1 (songs) | 0.91–0.98 (precision 0.84–0.96) |
+| Recording the piano, Lang Lang Liszt excerpt (other piano, pedal) | **0.90** |
+| Quiet room (−75 / −65 / −55 dBFS) with hum, clicks and knocks | no notes |
+| App's piano from another device's small speaker across a room: right hand at −20 / −35 dBFS peak, both hands at −25 | all complete, 0 false mistakes |
+| Live CPU cost | 6.1 ms per 32 ms hop on one 2.1 GHz server core (~19 %) |
+
+Built-in listener:
 
 | | result |
 |---|---|

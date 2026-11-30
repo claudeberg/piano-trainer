@@ -22,10 +22,12 @@ import { Listener } from './audio/listener';
 import { NoteDictionary } from './audio/nmf';
 import { SAMPLE_RATE } from './audio/spectrum';
 import { WaitDriver, CalibrationDriver, type DriverMove } from './audio/waitDriver';
-import { loadSettings, saveSettings, loadTemplates, saveTemplates, handsOf, type HandChoice, type RecordSource } from './settings';
+import { loadSettings, saveSettings, loadTemplates, saveTemplates, handsOf, type HandChoice, type RecordSource, type ListenerChoice } from './settings';
 import { disableZoom } from './ui/noZoom';
 import { EditorPanel } from './ui/editorPanel';
 import type { LiveEvent } from './audio/liveTranscriber';
+import { NeuralListener, type NoteEvent } from './audio/neural/neuralListener';
+import type { NoteOnset } from './audio/noteDetector';
 
 disableZoom();
 
@@ -65,6 +67,12 @@ if ((SOUNDS[settings.sound] as SoundDef).sampled) {
 // ---- microphone state (declared before first render) ----
 let listener: Listener | null = null;
 let resampler: StreamResampler | null = null;
+/** Sample rate of the microphone context (set when it starts). */
+let micRate = 48000;
+/** Velocity given to notes recorded by the neural listener: it reports no loudness. */
+const NEURAL_VELOCITY = 80;
+const neural = new NeuralListener(onNeuralEvents, (msg) => showError(`Neural listener: ${msg}`));
+const useNeural = () => settings.listener === 'neural';
 /** Live transcription of the microphone while the editor records (a worker), and where its notes go. */
 let liveWorker: Worker | null = null;
 let liveSink: ((e: LiveEvent, ms: number) => void) | null = null;
@@ -293,7 +301,8 @@ function applyRange(): void {
 
 function makeDriver(): void {
   listener?.detector.reset();
-  if (mode === 'listen') driver = new WaitDriver(session, learn);
+  // The neural listener does not use the templates, so it neither adapts them nor needs the NMF rules.
+  if (mode === 'listen') driver = useNeural() ? new WaitDriver(session, undefined, true) : new WaitDriver(session, learn);
   else if (mode === 'calibrate') driver = new CalibrationDriver(session, learn);
   else driver = null;
 }
@@ -311,7 +320,7 @@ function applyMoves(moves: DriverMove[]): void {
 
 function onSongDone(): void {
   // Templates learned in this run (calibration, or adaptation while listening) are kept on this device.
-  if (mode === 'calibrate' || mode === 'listen') {
+  if (mode === 'calibrate' || (mode === 'listen' && !useNeural())) {
     saveTemplates(dict.rows());
     calibrated = true;
   }
@@ -335,8 +344,10 @@ function render(): void {
   $('missed').hidden = conductor.stats.missed === 0;
   $('missed').textContent = `Missed: ${conductor.stats.missed}`;
   $('mode').textContent = mode === 'listen' ? 'Listening' : mode === 'calibrate' ? 'Calibrating: play the shown notes' : '';
-  $('calib').textContent = calibrated ? 'Tuned to your piano' : '';
-  $('resetCal').hidden = !calibrated;
+  // Calibration tunes the built-in listener's templates: nothing to tune for the neural one.
+  $('calib').textContent = calibrated && !useNeural() ? 'Tuned to your piano' : '';
+  $('resetCal').hidden = !calibrated || useNeural();
+  calBtn.hidden = useNeural();
   handBtns.forEach((b) => b.setAttribute('aria-checked', String(b.dataset.hands === settings.hands)));
   listenBtn.setAttribute('aria-pressed', String(mode === 'listen'));
   calBtn.setAttribute('aria-pressed', String(mode === 'calibrate'));
@@ -364,6 +375,7 @@ function onChunk(chunk: Float32Array): void {
   const db = 10 * Math.log10(sum / chunk.length + 1e-12); // dBFS
   $('level').style.width = `${Math.max(0, Math.min(100, ((db + 60) / 60) * 100))}%`;
 
+  if (neural.active) { neural.push(chunk); return; }
   const samples = resampler!.process(chunk);
   if (liveWorker) {
     liveSent += samples.length / SAMPLE_RATE;
@@ -374,22 +386,63 @@ function onChunk(chunk: Float32Array): void {
   listener.push(samples, () => d.candidates(), (r) => {
     // The iPad hears its own speaker: ignore detections while the screen keyboard sounds.
     if (engine.current?.isSounding()) return;
-    const moves = d.feed(r.onsets, listener!.time);
-    if (DEBUG && (r.onsets.length || moves.length)) {
-      console.debug(`t=${listener!.time.toFixed(2)} step=${session.position} onsets=${r.onsets.map((o) => `${o.midi}:${o.gain.toFixed(2)}`).join(',')} moves=${moves.map((m) => `${m.result}:${m.midi}`).join(',')}`);
-    }
-    applyMoves(moves);
-    // Every note heard is shown, also those that did not count (already played,
-    // too early, not judged): the moves above have flashed the ones that did.
-    const judged = new Set(moves.filter((m) => m.result !== 'ignored' && m.result !== 'repeat' && m.result !== 'missed').map((m) => m.midi));
-    for (const o of r.onsets) if (!judged.has(o.midi)) keyboard.flash(o.midi, 'heard');
+    judge(d, r.onsets, listener!.time);
   });
+}
+
+/** Heard onsets -> practice moves (now: the listener's clock, same as the onset times). */
+function judge(d: WaitDriver | CalibrationDriver, onsets: readonly NoteOnset[], now: number): void {
+  const moves = d.feed(onsets, now);
+  if (DEBUG && (onsets.length || moves.length)) {
+    console.debug(`t=${now.toFixed(2)} step=${session.position} onsets=${onsets.map((o) => `${o.midi}:${o.gain.toFixed(2)}`).join(',')} moves=${moves.map((m) => `${m.result}:${m.midi}`).join(',')}`);
+  }
+  applyMoves(moves);
+  // Every note heard is shown, also those that did not count (already played,
+  // too early, not judged): the moves above have flashed the ones that did.
+  const judged = new Set(moves.filter((m) => m.result !== 'ignored' && m.result !== 'repeat' && m.result !== 'missed').map((m) => m.midi));
+  for (const o of onsets) if (!judged.has(o.midi)) keyboard.flash(o.midi, 'heard');
+}
+
+/** Notes from the neural listener: to the recording, or judged in practice. */
+function onNeuralEvents(events: NoteEvent[], received: number, processed: number): void {
+  if (received - processed > 1) showError('This device is too slow to follow the piano live: notes may arrive late.');
+  if (liveSink) {
+    // An event at stream time t happened (received - t) s before now.
+    const now = performance.now();
+    for (const e of events) {
+      const ms = now - (received - e.time) * 1000;
+      liveSink(e.type === 'on' ? { type: 'on', midi: e.pitch, t: e.time, velocity: NEURAL_VELOCITY } : { type: 'off', midi: e.pitch, t: e.time }, ms);
+    }
+    return;
+  }
+  if (!driver) return;
+  // The iPad hears its own speaker: ignore detections while the screen keyboard sounds.
+  if (engine.current?.isSounding()) return;
+  const onsets = events.filter((e) => e.type === 'on').map((e) => ({ midi: e.pitch, t: e.time, gain: 1 }));
+  if (onsets.length) judge(driver, onsets, received);
+}
+
+/** Load the neural model (download on first use), showing progress; false if it failed. */
+async function ensureNeural(): Promise<boolean> {
+  if (neural.ready) return true;
+  const mb = (b: number) => Math.round(b / 1e6);
+  try {
+    await neural.load((loaded, total) => {
+      $('mode').textContent = `Loading neural listener ${mb(Math.min(loaded, total))} / ${mb(total)} MB`;
+    });
+    showError(null);
+    return true;
+  } catch (e) {
+    showError(`Could not load the neural listener: ${(e as Error).message}`);
+    return false;
+  }
 }
 
 async function ensureMic(): Promise<boolean> {
   if (engine.micRunning) return true;
   try {
     const rate = await engine.startMic();
+    micRate = rate;
     resampler = new StreamResampler(rate, SAMPLE_RATE);
     listener = new Listener(dict);
     showError(null);
@@ -404,12 +457,15 @@ async function ensureMic(): Promise<boolean> {
 }
 
 function releaseMicIfUnused(): void {
-  if (mode === 'idle' && !liveWorker) engine.stopMic();
+  if (mode === 'idle' && !liveSink) engine.stopMic();
 }
 
 async function setMode(m: Mode): Promise<void> {
   if (m !== 'idle' && !(await ensureMic())) m = 'idle';
+  if (m === 'listen' && useNeural() && !(await ensureNeural())) m = 'idle';
   mode = m;
+  if (m === 'listen' && useNeural()) neural.start(micRate);
+  else if (!liveSink) neural.stop();
   conductor.lenient = m === 'calibrate';
   if (m === 'calibrate') { session.restart(); conductor.restart(); }
   makeDriver();
@@ -426,6 +482,12 @@ function record(): void {
 
 async function startListening(onEvent: (e: LiveEvent, ms: number) => void): Promise<boolean> {
   if (!(await ensureMic())) return false;
+  if (useNeural()) {
+    if (!(await ensureNeural())) return false;
+    liveSink = onEvent;
+    neural.start(micRate);
+    return true;
+  }
   liveWorker?.terminate();
   const w = new Worker(new URL('./audio/liveWorker.ts', import.meta.url), { type: 'module' });
   liveWorker = w;
@@ -447,6 +509,7 @@ function stopListening(): void {
   liveWorker?.terminate();
   liveWorker = null;
   liveSink = null;
+  if (mode !== 'listen') neural.stop();
   releaseMicIfUnused();
 }
 
@@ -549,6 +612,16 @@ octaveBox.addEventListener('change', () => {
 const restart = () => { session.restart(); conductor.restart(); makeDriver(); render(); };
 $('restart').addEventListener('click', restart);
 $('again').addEventListener('click', restart);
+const listenSel = $<HTMLSelectElement>('listenWith');
+listenSel.value = settings.listener;
+listenSel.addEventListener('change', () => {
+  settings.listener = listenSel.value as ListenerChoice;
+  saveSettings(settings);
+  // Listening goes on with the new listener (the neural one loads first).
+  if (mode === 'calibrate' && useNeural()) void setMode('idle');
+  else if (mode === 'listen') void setMode('listen');
+  else render();
+});
 listenBtn.addEventListener('click', () => void setMode(mode === 'listen' ? 'idle' : 'listen'));
 calBtn.addEventListener('click', () => void setMode(mode === 'calibrate' ? 'idle' : 'calibrate'));
 recBtn.addEventListener('click', record);

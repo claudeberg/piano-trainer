@@ -33,6 +33,17 @@ import type { Timing } from '../timing';
  * absorbed by the lower note (seen: C3+C4 at 10x noise, C4 never reported),
  * so it cannot be confirmed from the spectrum. Known limit: playing only the
  * lower note of such an octave is accepted.
+ *
+ * With `exact` (onsets from the neural listener, which decides each key
+ * itself and reports no gain share) the neighbourhood and octave rules are
+ * off: they make up for NMF splitting one note's energy, and would hide a
+ * neighbouring key played with the right one and credit an upper octave that
+ * was not played. Instead, an onset at an OVERTONE interval above a note heard
+ * up to GHOST_S before it is taken as a possible ghost of that note: it may
+ * credit a note of the step that note was heard in (a chord with an octave),
+ * but it never counts as a mistake and never credits a later step (else the
+ * ghost of E4 takes the following E5, and the real E5 is then wrong). A wrong
+ * octave played on its own still counts.
  */
 const RECENT_STEPS = 3;
 const AHEAD_STEPS = 2;
@@ -40,6 +51,15 @@ const MISTAKE_OFFSETS = [-2, -1, 1, 2];
 export const CREDIT_GAIN = 0.08;
 export const WRONG_GAIN = 0.2;
 const RELATED = new Set([0, 12, 19, 24]);
+/**
+ * Exact mode: an onset this many semitones above another onset of the same
+ * moment is not counted as a mistake. Measured (tests/neural.real.test.ts):
+ * every false wrong note on the Salamander renders was such a ghost: an
+ * octave above a played C4, D4, E4 or G4, in the same hop (32 ms) or the next;
+ * through the small-speaker simulation also C4 two hops (60 ms) after C3.
+ */
+const OVERTONES = new Set([12, 19, 24]);
+const GHOST_S = 0.1;
 const NEIGHBOUR = 2;
 /** Onsets this close in time (s) belong to the same strike. */
 const SAME_ONSET_S = 0.03;
@@ -61,8 +81,10 @@ const ONLINE_RATE = 0.1;
 export class WaitDriver {
   /** Keys credited per strike time: one strike credits a key at most once (the octave rule may already have). */
   private credited: { midi: number; t: number }[] = [];
+  /** Exact mode: onsets of the last second and the step they were heard at (ghosts can arrive a call later). */
+  private heard: { midi: number; t: number; pos: number }[] = [];
 
-  constructor(public session: PracticeSession, private readonly learn?: Learn) {}
+  constructor(public session: PracticeSession, private readonly learn?: Learn, private readonly exact = false) {}
 
   private recent(): number[] {
     const s = this.session;
@@ -94,18 +116,30 @@ export class WaitDriver {
     };
     const latest = onsets.reduce((t, o) => Math.max(t, o.t), -Infinity);
     this.credited = this.credited.filter((c) => latest - c.t <= 1);
+    this.heard = this.heard.filter((h) => latest - h.t <= 1);
     for (const o of onsets) {
       const s = this.session;
       if (s.finished) break;
+      if (this.exact) {
+        const ghostOf = this.heard.find((x) => o.t - x.t <= GHOST_S && o.t >= x.t && OVERTONES.has(o.midi - x.midi));
+        this.heard.push({ midi: o.midi, t: o.t, pos: s.position });
+        if (ghostOf) {
+          if (ghostOf.pos === s.position && s.remaining.includes(o.midi)) {
+            play(o.midi, o.t);
+            this.credited.push({ midi: o.midi, t: o.t });
+          }
+          continue;
+        }
+      }
       const stepNotes = s.current?.events.map((e) => e.midi) ?? [];
-      const outranked = onsets.some((x) =>
+      const outranked = !this.exact && onsets.some((x) =>
         x !== o && Math.abs(x.t - o.t) <= SAME_ONSET_S && Math.abs(x.midi - o.midi) <= NEIGHBOUR &&
         x.gain > o.gain && !(stepNotes.includes(x.midi) && stepNotes.includes(o.midi)));
       if (outranked) continue;
       if (this.credited.some((c) => c.midi === o.midi && Math.abs(c.t - o.t) <= SAME_ONSET_S)) continue;
       if (s.remaining.includes(o.midi)) {
         if (o.gain >= CREDIT_GAIN) {
-          const uppers = s.remaining.filter((m) => m === o.midi + 12 || m === o.midi + 24);
+          const uppers = this.exact ? [] : s.remaining.filter((m) => m === o.midi + 12 || m === o.midi + 24);
           play(o.midi, o.t);
           this.credited.push({ midi: o.midi, t: o.t });
           for (const u of uppers) {
@@ -118,8 +152,7 @@ export class WaitDriver {
         continue;
       }
       if (o.gain < WRONG_GAIN || o.fallback) continue; // a fallback onset may credit a note, never count a mistake
-      const related = [...s.remaining, ...this.recent()].some((n) => RELATED.has(Math.abs(n - o.midi)));
-      if (related) continue;
+      if (!this.exact && [...s.remaining, ...this.recent()].some((n) => RELATED.has(Math.abs(n - o.midi)))) continue;
       play(o.midi, o.t);
     }
     return moves;

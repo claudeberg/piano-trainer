@@ -11,5 +11,11 @@ function buildId(): string {
 export default defineConfig({
   base: './',
   define: { __BUILD__: JSON.stringify(buildId()) },
+  resolve: {
+    // The neural listener only uses the WASM execution provider: the wasm-only
+    // build is a 14.8 MB binary instead of 29.5 MB with WebGPU (JSEP).
+    alias: [{ find: /^onnxruntime-web$/, replacement: 'onnxruntime-web/wasm' }],
+  },
+  worker: { format: 'es' },
   test: { environment: 'node' },
 });

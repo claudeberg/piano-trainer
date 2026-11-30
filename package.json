@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "fixtures": "node scripts/fetch-fixtures.mjs"
+    "fixtures": "tsx scripts/fetch-fixtures.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
@@ -16,5 +16,8 @@
     "typescript": "^7.0.2",
     "vite": "^8.4.0",
     "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "onnxruntime-web": "^1.31.1"
   }
 }
