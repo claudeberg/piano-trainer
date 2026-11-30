@@ -105,7 +105,9 @@ export const SOUNDS = {
   handpan: {
     name: 'Handpan',
     harmonics: [1, 0.55, 0.3],
-    attackS: 0.015, decayTauS: 1.6, sustain: 0, releaseTauS: 1.2, level: 1,
+    // T60 = 6.9 x tau: ~7 s ringing, ~5 s after the finger lifts (was 1.6 / 1.2 s:
+    // ~11 s / ~8 s, reported as too long).
+    attackS: 0.015, decayTauS: 1.0, sustain: 0, releaseTauS: 0.7, level: 1,
   },
   /**
    * Otamatone: a square-like drive with a narrow duty cycle (a reverse-
