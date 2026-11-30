@@ -17,8 +17,8 @@ export class Listener {
   private readonly spec = new Float32Array(N_BINS);
   readonly detector: NoteDetector;
 
-  constructor(dict: NoteDictionary = new NoteDictionary()) {
-    this.detector = new NoteDetector(dict);
+  constructor(dict: NoteDictionary = new NoteDictionary(), rejectNoise = true) {
+    this.detector = new NoteDetector(dict, rejectNoise);
   }
 
   /** Seconds of audio received. */
