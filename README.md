@@ -79,5 +79,6 @@ npm run build
 npx tsx scripts/build-templates.ts   # rebuild default templates
 ```
 
-Pushing to `main` runs the tests and deploys to GitHub Pages
-(*Settings → Pages → Source: GitHub Actions*).
+Pushing to `main` runs the tests, builds, and force-pushes `dist/` to the
+`gh-pages` branch, which GitHub Pages serves
+(*Settings → Pages → Source: Deploy from a branch, `gh-pages`*).

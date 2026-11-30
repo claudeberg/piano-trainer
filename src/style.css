@@ -12,16 +12,21 @@
 
 * { box-sizing: border-box; }
 
+/* iOS: no text selection, selection loupe or long-press callout anywhere.
+   Set on every element, not just body: WebKit does not reliably inherit it. */
+*, *::before, *::after {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
 html, body {
   margin: 0;
   height: 100%;
   background: var(--bg);
   color: var(--text);
   font: 16px/1.4 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
-  /* No text selection, callouts or double-tap zoom while playing. */
-  -webkit-user-select: none;
-  user-select: none;
-  -webkit-touch-callout: none;
+  /* No tap flash or double-tap zoom while playing. */
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
   overscroll-behavior: none;
@@ -76,6 +81,7 @@ button.link { background: none; border: none; color: var(--muted); text-decorati
 }
 .status .mode { color: var(--text); }
 .status .calib { color: var(--ok); }
+.build { opacity: 0.5; font-size: 12px; margin-left: auto; }
 .meter { width: 120px; height: 6px; background: var(--panel); border-radius: 3px; overflow: hidden; }
 .level { height: 100%; width: 0; background: var(--ok); }
 .recpanel { background: var(--panel); color: var(--text); }
@@ -116,6 +122,8 @@ button.link { background: none; border: none; color: var(--muted); text-decorati
 .key.white { height: 100%; background: #f4f4f0; border: 1px solid #222; color: #555; z-index: 1; }
 .key.black { background: #111; border: 1px solid #000; color: #ddd; z-index: 2; }
 .label { padding-bottom: 8px; font-size: 13px; pointer-events: none; }
+/* Generated content is not selectable text. */
+.label::after { content: attr(data-label); }
 .key.black .label { visibility: hidden; font-size: 11px; }
 .key.middle-c .label { font-weight: 700; color: var(--right); }
 

@@ -35,7 +35,7 @@ export class Keyboard {
       if (k.black) el.style.height = `${BLACK_H * 100}%`;
       const label = document.createElement('span');
       label.className = 'label';
-      label.textContent = pitchClassName(k.midi) === 'C' ? midiToName(k.midi) : pitchClassName(k.midi);
+      label.dataset.label = pitchClassName(k.midi) === 'C' ? midiToName(k.midi) : pitchClassName(k.midi);
       el.append(label);
       this.bindPointer(el, k.midi);
       this.el.append(el);

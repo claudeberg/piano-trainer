@@ -14,6 +14,9 @@ import { NoteDictionary } from './audio/nmf';
 import { SAMPLE_RATE } from './audio/spectrum';
 import { WaitDriver, CalibrationDriver, type DriverMove } from './audio/waitDriver';
 import { loadSettings, saveSettings, loadTemplates, saveTemplates, handsOf, type HandChoice } from './settings';
+import { disableZoom } from './ui/noZoom';
+
+disableZoom();
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const songSel = $<HTMLSelectElement>('song');
@@ -26,6 +29,9 @@ const handBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-hands]'
 /** ?debug logs every detection and move to the console (for diagnosing a real piano). */
 const DEBUG = new URLSearchParams(location.search).has('debug');
 
+declare const __BUILD__: string;
+$('build').textContent = `build ${__BUILD__}`;
+
 const settings = loadSettings();
 const stored = loadTemplates();
 let dict = stored ? new NoteDictionary(stored) : new NoteDictionary();
@@ -36,6 +42,11 @@ let ctx: AudioContext | null = null;
 let synth: Synth | null = null;
 function audio(): { ctx: AudioContext; synth: Synth } {
   if (!ctx) {
+    // iOS 17+: the default session type is "ambient", which the silent switch /
+    // Control Center silent mode mutes. "playback" plays regardless. Starting
+    // the mic switches iOS to play-and-record by itself.
+    const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+    if (session) session.type = 'playback';
     ctx = new AudioContext({ latencyHint: 'interactive' });
     synth = new Synth(ctx);
   }
