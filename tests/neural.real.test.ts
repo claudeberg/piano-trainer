@@ -1,10 +1,10 @@
-// The neural listener (piano-listener's realtime model, src/audio/neural/) on
+// The neural listener (piano-listener's realtime model: vendor/piano-listener, used via src/audio/neural/) on
 // the same material as the built-in listener's tests, for comparison.
 // Needs `npm run fixtures` (which also downloads the model, 54 MB).
 import { describe, it, expect, beforeAll } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { RealtimeTranscriber, type NoteEvent } from '../src/audio/neural/realtime';
+import { RealtimeTranscriber, type NoteEvent } from '../vendor/piano-listener/src/realtime';
 import { GATE_THRESHOLD } from '../src/audio/neural/model';
 import { WaitDriver } from '../src/audio/waitDriver';
 import { PracticeSession } from '../src/practice';

@@ -1,4 +1,4 @@
-import type { RealtimeAssets } from './realtime';
+import type { RealtimeAssets } from '../../../vendor/piano-listener/src/realtime';
 
 /**
  * Where the realtime model is downloaded from: piano-listener's GitHub Pages
@@ -14,8 +14,9 @@ export const MODEL_BYTES = 53_689_770 + 938_900;
 /**
  * Cache Storage bucket holding the downloaded files, so the 54 MB is fetched
  * once per device rather than whenever the browser's HTTP cache evicts it
- * (GitHub Pages sends max-age=600). Named after the vendored code's commit:
- * a new copy of the code gets a fresh download.
+ * (GitHub Pages sends max-age=600). Named after the piano-listener commit the
+ * model files last changed in (unchanged through df58e73, the submodule's
+ * commit): rename it when they change, so devices download the new model.
  */
 const CACHE = 'piano-listener-amt-c131762';
 
@@ -27,6 +28,9 @@ const CACHE = 'piano-listener-amt-c131762';
  * at 0.05 a piano peaking at -35 dBFS was lost after 4 of 42 steps; at 0.01,
  * 0.005 and 0.003 it was followed to the end, and the quiet-room tests (noise
  * up to -55 dBFS with clicks) heard nothing at any of them.
+ * Room noise through the microphone is above 0.005, so this gate rarely
+ * closes: notes the model keeps holding are ended by piano-listener's release
+ * rule (on by default), not by the gate.
  */
 export const GATE_THRESHOLD = 0.005;
 

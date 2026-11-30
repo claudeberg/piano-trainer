@@ -1,0 +1,4 @@
+[submodule "vendor/piano-listener"]
+	path = vendor/piano-listener
+	url = https://github.com/claudeberg/piano-listener
+	shallow = true

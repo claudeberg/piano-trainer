@@ -24,6 +24,9 @@ jobs:
       - uses: actions/checkout@v6
         with:
           lfs: true # the piano samples are in Git LFS
+      # piano-listener (submodule): its source only, not its Git LFS model files (the
+      # app downloads the model at runtime; the tests fetch it with the fixtures).
+      - run: GIT_LFS_SKIP_SMUDGE=1 git submodule update --init --depth 1
       - uses: actions/setup-node@v6
         with:
           node-version: 22
