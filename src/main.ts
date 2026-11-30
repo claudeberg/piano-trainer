@@ -14,7 +14,8 @@ import { RangePicker } from './ui/rangePicker';
 import { TimingPanel } from './ui/timingPanel';
 import { Conductor } from './timing';
 import { midiToName } from './music/notes';
-import { Synth, SOUNDS, type SoundId } from './audio/synth';
+import { Synth, SOUNDS, type SoundId, type SoundDef } from './audio/synth';
+import { loadPianoSamples } from './audio/pianoSamples';
 import { MicCapture } from './audio/capture';
 import { StreamResampler } from './audio/resample';
 import { Listener } from './audio/listener';
@@ -80,6 +81,12 @@ function stopMic(): void {
  * builds a fresh one.
  */
 let audioStale = false;
+
+// Start loading the recorded piano now, so it is ready by the first key press.
+// An offline context decodes without the user gesture a live one needs.
+if ((SOUNDS[settings.sound] as SoundDef).sampled) {
+  void loadPianoSamples(new OfflineAudioContext(1, 1, 44100)).catch(() => { /* the synthesised piano plays instead */ });
+}
 
 function audio(): { ctx: AudioContext; synth: Synth } {
   if (ctx && (audioStale || ctx.state === 'closed')) {
