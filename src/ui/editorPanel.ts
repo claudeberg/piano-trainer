@@ -392,7 +392,8 @@ export class EditorPanel {
     if (this.player?.playing) { this.stopPlayback(); return; }
     const song = this.ed.song;
     const spb = 60 / song.bpm;
-    this.player ??= new Player(this.host.synth());
+    // A new player each time: the synth is rebuilt after the screen has been locked.
+    this.player = new Player(this.host.synth());
     // From the green line, or from the start when no note starts at or after it.
     const from = this.ed.notes.some((n) => n.start >= this.ed.cursor) ? this.ed.cursor : 0;
     this.player.play(toTimed(song), from * spb, (s) => this.roll?.setPlayhead(s / spb), () => {

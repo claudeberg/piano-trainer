@@ -71,7 +71,22 @@ function stopMic(): void {
   setAudioSession('playback');
 }
 
+/**
+ * Set when the page was hidden (screen locked, app switched). iOS interrupts
+ * audio then, and an AudioContext that lived through it can stay silent or
+ * stuck after unlocking even when resume() is called, so the next key press
+ * builds a fresh one.
+ */
+let audioStale = false;
+
 function audio(): { ctx: AudioContext; synth: Synth } {
+  // 'interrupted' is WebKit's state for a context iOS took the audio away from.
+  if (ctx && (audioStale || (ctx.state as string) === 'interrupted' || ctx.state === 'closed')) {
+    void ctx.close().catch(() => { /* already closed */ });
+    ctx = null;
+    synth = null;
+  }
+  audioStale = false;
   if (!ctx) {
     setAudioSession('playback');
     ctx = new AudioContext({ latencyHint: 'interactive' });
@@ -543,6 +558,11 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) return;
   void setMode('idle');
   stopMic();
+  // Both contexts are rebuilt on next use (see audioStale); a key press makes the synth's.
+  audioStale = true;
+  void micCtx?.close().catch(() => { /* already closed */ });
+  micCtx = null;
+  mic = null;
   editor.stopRecording(); // timing would be meaningless across the pause
   editor.flushSave();
 });
