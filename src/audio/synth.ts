@@ -37,6 +37,13 @@ export interface SoundDef {
   level: number;
   /** Play the recorded piano (pianoSamples.ts); the harmonics above are used until it has loaded. */
   sampled?: boolean;
+  /**
+   * A resonant low-pass that opens after the attack (a "wah"): cutoff moves
+   * from `from` to `to` times the note's frequency over `timeS`, with resonance `q`.
+   */
+  wah?: { from: number; to: number; timeS: number; q: number };
+  /** Pitch vibrato: `cents` deep at `rateHz`, fading in after `delayS`. */
+  vibrato?: { rateHz: number; cents: number; delayS: number };
 }
 
 /** Recorded piano: damper time constant after the key is lifted (by ear). */
@@ -88,6 +95,43 @@ export const SOUNDS = {
     name: 'Harpsichord',
     harmonics: [1, 0.8, 0.9, 0.7, 0.75, 0.6, 0.55, 0.5, 0.45, 0.4, 0.35, 0.3, 0.25, 0.2, 0.18, 0.15],
     attackS: 0.002, decayTauS: 0.35, sustain: 0, releaseTauS: 0.05, level: 1,
+  },
+  /**
+   * Handpan: three tuned partials per note, fundamental, octave and compound
+   * fifth at 1:2:3 (handpan makers' three-partial model); a soft finger-strike
+   * attack that swells in, a long ring, and no damper, so a lifted finger lets
+   * it ring on. Partial levels and times by ear.
+   */
+  handpan: {
+    name: 'Handpan',
+    harmonics: [1, 0.55, 0.3],
+    attackS: 0.015, decayTauS: 1.6, sustain: 0, releaseTauS: 1.2, level: 1,
+  },
+  /**
+   * Otamatone: a square-like drive with a narrow duty cycle (a reverse-
+   * engineered drive signal: square-like, duty changing with pitch) heard
+   * through a squeezable "mouth" that goes from "woo" to "wah" as it opens,
+   * and the stem shaken for vibrato (Wikipedia; the maker's manual). Here every
+   * note opens the mouth once and gets a delayed vibrato. Pulse duty 0.3:
+   * harmonic n at |sin(0.3 n pi)| / n.
+   */
+  otamatone: {
+    name: 'Otamatone',
+    harmonics: Array.from({ length: 16 }, (_, i) => Math.abs(Math.sin(0.3 * (i + 1) * Math.PI)) / (i + 1)),
+    attackS: 0.01, decayTauS: 0.1, sustain: 1, releaseTauS: 0.03, level: 0.4,
+    wah: { from: 1.2, to: 6, timeS: 0.15, q: 6 },
+    vibrato: { rateHz: 6, cents: 30, delayS: 0.25 },
+  },
+  /**
+   * Stylophone: one raw, buzzy oscillator (the original's relaxation
+   * oscillator; later models a square wave), on while the stylus touches,
+   * off at once when lifted. Harmonics of an equal sawtooth/square mix
+   * (odd 1/n, even 0.5/n). No vibrato: the original's 8 Hz vibrato was a switch.
+   */
+  stylophone: {
+    name: 'Stylophone',
+    harmonics: Array.from({ length: 16 }, (_, i) => ((i + 1) % 2 ? 1 : 0.5) / (i + 1)),
+    attackS: 0.002, decayTauS: 0.05, sustain: 1, releaseTauS: 0.01, level: 0.45,
   },
 } satisfies Record<string, SoundDef>;
 
@@ -157,10 +201,30 @@ export class Synth {
     const osc = this.ctx.createOscillator();
     osc.setPeriodicWave(this.wave);
     osc.frequency.value = f;
-    osc.connect(gain);
-    osc.start(t);
     // Decaying sounds are inaudible after ~5 time constants (-43 dB); sustaining ones stop on release.
     const len = snd.sustain > 0 ? MAX_HELD_S : snd.attackS + 5 * snd.decayTauS;
+    if (snd.wah) {
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.Q.value = snd.wah.q;
+      lp.frequency.setValueAtTime(f * snd.wah.from, t);
+      lp.frequency.linearRampToValueAtTime(f * snd.wah.to, t + snd.wah.timeS);
+      osc.connect(lp).connect(gain);
+    } else {
+      osc.connect(gain);
+    }
+    if (snd.vibrato) {
+      const lfo = this.ctx.createOscillator();
+      lfo.frequency.value = snd.vibrato.rateHz;
+      const depth = this.ctx.createGain();
+      depth.gain.setValueAtTime(0, t);
+      depth.gain.linearRampToValueAtTime(0, t + snd.vibrato.delayS);
+      depth.gain.linearRampToValueAtTime(snd.vibrato.cents, t + snd.vibrato.delayS + 0.2);
+      lfo.connect(depth).connect(osc.detune);
+      lfo.start(t);
+      osc.addEventListener('ended', () => lfo.stop());
+    }
+    osc.start(t);
     osc.stop(t + len);
 
     this.voices.set(midi, { gain, osc, sustaining: snd.sustain > 0, release: snd.releaseTauS });

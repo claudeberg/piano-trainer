@@ -76,7 +76,7 @@ runs upwards, colour is the hand, opacity the velocity.
 ## Sounds
 
 **Sound** in the top bar: Piano (recorded), Synth piano, Electric piano,
-Organ, Strings, Harpsichord. The recorded piano is the
+Organ, Strings, Harpsichord, Handpan, Otamatone, Stylophone. The recorded piano is the
 Salamander Grand Piano
 V3 (Yamaha C5) by Alexander Holm, licensed
 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), as the 30 MP3s
