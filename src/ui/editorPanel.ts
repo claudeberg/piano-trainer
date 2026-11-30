@@ -1,5 +1,5 @@
 import { SongEditor, snap } from '../music/songEditor';
-import { exportMidi, importMidi, toTimed, LOWEST, HIGHEST, type UserSong } from '../music/userSongs';
+import { exportMidi, importMidi, toTimed, LOWEST, HIGHEST, CHORD_S, type UserSong } from '../music/userSongs';
 import { Player } from '../audio/player';
 import type { Synth } from '../audio/synth';
 import { PianoRoll } from './pianoRoll';
@@ -48,6 +48,19 @@ export class EditorPanel {
   private multi = false;
   private held = new Set<number>();
   private saveTimer = 0;
+  /** Live take: notes are added as keys go down and grow while held. */
+  private rec: {
+    /** performance.now() of the first note; null until something is played. */
+    t0: number | null;
+    /** Beat of the green line when recording started: the first note lands here. */
+    startBeat: number;
+    held: Map<number, { id: number; start: number }>;
+    /** Onset that later notes within CHORD_S join (so a chord is one practice step). */
+    chord: { ms: number; beat: number } | null;
+    /** Notes of this take. */
+    ids: Set<number>;
+    raf: number;
+  } | null = null;
 
   constructor(private readonly host: EditorHost) {
     const grid = $<HTMLSelectElement>('edGrid'), len = $<HTMLSelectElement>('edLen');
@@ -63,6 +76,7 @@ export class EditorPanel {
     on('edUndo', () => this.ed.undo());
     on('edRedo', () => this.ed.redo());
     on('edPlay', () => this.togglePlay());
+    on('edRec', () => (this.rec ? this.stopRecording() : this.startRecording()));
     on('edMulti', () => { this.multi = !this.multi; this.roll!.setMulti(this.multi); this.refresh(); });
     on('edAll', () => this.ed.selectAll());
     on('edRest', () => { this.ed.rest(this.length); this.roll!.ensureVisible(this.ed.cursor); });
@@ -138,7 +152,7 @@ export class EditorPanel {
     this.teardown();
     this.editor = new SongEditor(song, () => { this.refresh(); this.saveSoon(); });
     // Green line after the last note, on the grid, so step input continues the song in time.
-    this.editor.cursor = snap(Math.ceil(this.editor.end / (this.grid || 1) - 1e-9) * (this.grid || 1), this.grid);
+    this.editor.cursor = this.gridCeil(this.editor.end);
     this.roll?.el.remove();
     this.roll = new PianoRoll(this.editor, () => this.length, (m) => this.preview(m));
     this.roll.setGrid(this.grid);
@@ -160,6 +174,7 @@ export class EditorPanel {
   }
 
   private teardown(): void {
+    this.stopRecording();
     this.stopPlayback();
     clearTimeout(this.saveTimer);
     this.editor = null;
@@ -171,12 +186,81 @@ export class EditorPanel {
   /** Step input from the on-screen keyboard (the host plays the sound). */
   keyDown(midi: number): void {
     if (!this.editor) return;
+    if (this.rec) { this.recordDown(midi); return; }
     this.ed.stepPress(midi, this.held.size > 0, this.length);
     this.held.add(midi);
     this.roll!.ensureVisible(this.ed.cursor);
   }
 
-  keyUp(midi: number): void { this.held.delete(midi); }
+  keyUp(midi: number): void {
+    this.held.delete(midi);
+    const h = this.rec?.held.get(midi);
+    if (!h || this.rec?.t0 == null) return;
+    this.rec.held.delete(midi);
+    this.ed.takeHold([[h.id, this.beatAt(performance.now()) - h.start]]);
+  }
+
+  // ---- live recording ----
+  startRecording(): void {
+    if (!this.editor || this.rec) return;
+    this.stopPlayback();
+    this.ed.beginTake();
+    this.rec = { t0: null, startBeat: this.ed.cursor, held: new Map(), chord: null, ids: new Set(), raf: 0 };
+    this.roll?.ensureVisible(this.ed.cursor);
+    const frame = () => {
+      const r = this.rec;
+      if (!r) return;
+      if (r.t0 !== null) {
+        const now = this.beatAt(performance.now());
+        if (r.held.size) this.ed.takeHold([...r.held.values()].map((h) => [h.id, now - h.start] as [number, number]));
+        this.roll?.setPlayhead(now);
+      }
+      r.raf = requestAnimationFrame(frame);
+    };
+    this.rec.raf = requestAnimationFrame(frame);
+    this.refresh();
+  }
+
+  stopRecording(): void {
+    const r = this.rec;
+    if (!r || !this.editor) return;
+    cancelAnimationFrame(r.raf);
+    if (r.t0 !== null) {
+      const now = this.beatAt(performance.now());
+      this.ed.takeHold([...r.held.values()].map((h) => [h.id, now - h.start] as [number, number]));
+    }
+    this.ed.endTake();
+    this.rec = null;
+    this.roll?.setPlayhead(null);
+    // Green line after the take, on the grid, ready for the next one.
+    const take = this.ed.notes.filter((n) => r.ids.has(n.id));
+    if (take.length) this.ed.setCursor(this.gridCeil(Math.max(...take.map((n) => n.start + n.dur))));
+    this.refresh();
+  }
+
+  /** Beat of a moment in the take; the clock starts at the first note. */
+  private beatAt(ms: number): number {
+    const r = this.rec!;
+    return r.startBeat + ((ms - (r.t0 ?? ms)) / 1000) * (this.ed.song.bpm / 60);
+  }
+
+  private recordDown(midi: number): void {
+    const r = this.rec!;
+    const ms = performance.now();
+    if (r.t0 === null) r.t0 = ms;
+    let beat = this.beatAt(ms);
+    if (r.chord && ms - r.chord.ms <= CHORD_S * 1000) beat = r.chord.beat;
+    else r.chord = { ms, beat };
+    const id = this.ed.takeNote(midi, beat);
+    r.ids.add(id);
+    r.held.set(midi, { id, start: beat });
+  }
+
+  /** Smallest grid position at or after the beat (the beat itself when snapping is off). */
+  private gridCeil(beat: number): number {
+    const g = this.grid || 1;
+    return snap(Math.ceil(beat / g - 1e-9) * g, this.grid);
+  }
 
   private preview(midi: number): void {
     const s = this.host.synth();
@@ -214,6 +298,7 @@ export class EditorPanel {
   }
 
   private togglePlay(): void {
+    if (this.rec) return;
     if (this.player?.playing) { this.stopPlayback(); return; }
     const song = this.ed.song;
     const spb = 60 / song.bpm;
@@ -243,7 +328,8 @@ export class EditorPanel {
     else if (mod && k === 'd') run(() => this.ed.duplicate(this.grid));
     else if (k === 'backspace' || k === 'delete') run(() => this.ed.deleteSelected());
     else if (k === 'escape') run(() => this.ed.selectNone());
-    else if (k === ' ') run(() => this.togglePlay());
+    else if (k === ' ') run(() => (this.rec ? this.stopRecording() : this.togglePlay()));
+    else if (k === 'r' && !mod) run(() => (this.rec ? this.stopRecording() : this.startRecording()));
     else if (k === 'arrowup' || k === 'arrowdown') run(() => this.transpose((k === 'arrowup' ? 1 : -1) * (e.shiftKey ? 12 : 1)));
     else if ((k === 'arrowleft' || k === 'arrowright') && this.ed.selected.size) {
       run(() => {
@@ -283,6 +369,9 @@ export class EditorPanel {
     for (const el of document.querySelectorAll<HTMLButtonElement | HTMLInputElement>('.edtools [data-sel]')) el.disabled = sel.length === 0;
     $('edMulti').setAttribute('aria-pressed', String(this.multi));
     $('edPlay').textContent = this.player?.playing ? '■ Stop' : '▶ Play';
+    $<HTMLButtonElement>('edPlay').disabled = !!this.rec;
+    $('edRec').textContent = this.rec ? '■ Stop' : '● Record';
+    $('edRec').setAttribute('aria-pressed', String(!!this.rec));
     $<HTMLInputElement>('edBpm').value = String(ed.song.bpm);
     $<HTMLInputElement>('edBeats').value = String(ed.song.beatsPerBar);
     if (sel.length) {
@@ -292,7 +381,9 @@ export class EditorPanel {
     } else {
       $('edVelVal').textContent = '';
     }
-    $('edInfo').textContent = sel.length
+    $('edInfo').textContent = this.rec
+      ? (this.rec.t0 === null ? 'Recording: starts at your first note' : 'Recording…')
+      : sel.length
       ? `${sel.length} selected`
       : ed.notes.length ? 'Play keys to add notes at the green line' : 'Play keys to add notes at the green line, or double-tap the grid';
   }

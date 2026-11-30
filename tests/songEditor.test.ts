@@ -63,6 +63,30 @@ describe('step input', () => {
   });
 });
 
+describe('live take', () => {
+  it('adds notes as played, grows held ones, and is one undo step', () => {
+    const ed = new SongEditor(empty());
+    ed.addNote(55, 0, 1);
+    ed.beginTake();
+    const a = ed.takeNote(60, 1);
+    const b = ed.takeNote(64, 1);
+    ed.takeHold([[a, 0.5], [b, 0.5]]);
+    ed.takeHold([[a, 2]]);
+    ed.endTake();
+    expect(pitches(ed)).toEqual([[55, 0, 1], [60, 1, 2], [64, 1, 0.5]]);
+    expect(ed.selection.map((n) => n.midi)).toEqual([60, 64]);
+    ed.undo();
+    expect(pitches(ed)).toEqual([[55, 0, 1]]);
+  });
+
+  it('a take with nothing played leaves no undo step', () => {
+    const ed = new SongEditor(empty());
+    ed.beginTake();
+    ed.endTake();
+    expect(ed.canUndo).toBe(false);
+  });
+});
+
 describe('undo / redo', () => {
   it('undoes and redoes edits, restoring the selection', () => {
     const ed = new SongEditor(empty());

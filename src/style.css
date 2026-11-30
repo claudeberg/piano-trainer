@@ -105,13 +105,13 @@ button.danger { color: #ff8a8d; }
   color: var(--muted);
 }
 .edtools #edUndo, .edtools #edRedo { min-width: 44px; font-size: 20px; line-height: 1; }
-#edPlay { min-width: 88px; } /* Play/Stop labels differ in width; a fixed width keeps the row from re-wrapping */
+#edPlay, #edRec { min-width: 88px; } /* Play/Stop labels differ in width; a fixed width keeps the row from re-wrapping */
 .edtools input[type='range'] { width: 110px; }
 /* The keyboard is only an input device while editing: give the roll the room. */
 body.editing .kbd-wrap { height: clamp(140px, 26vh, 240px); }
 .roll { display: block; width: 100%; height: 100%; touch-action: none; }
 button[aria-pressed='true'] { background: var(--right); border-color: var(--right); }
-#record[aria-pressed='true'] { background: var(--bad); border-color: var(--bad); }
+#record[aria-pressed='true'], #edRec[aria-pressed='true'] { background: var(--bad); border-color: var(--bad); }
 button.link { background: none; border: none; color: var(--muted); text-decoration: underline; min-height: 0; padding: 0; }
 
 .seg { display: inline-flex; border: 1px solid #3a4050; border-radius: 10px; overflow: hidden; }

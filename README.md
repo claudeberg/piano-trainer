@@ -30,11 +30,12 @@ microphone. Recordings of your playing can be turned into MIDI files.
   learn how *your* piano and microphone sound. Do this once per piano; it is
   stored on the device. **Reset calibration** returns to the defaults.
   Listening also keeps adapting while you play.
-- **● Record / ■ Stop** records from **Screen** (the on-screen keyboard, exact
-  timing) or **Piano** (the microphone, transcribed in the background).
-  **▶ Play** plays it back, **⬇ MIDI file** saves a standard `.mid`,
-  **✎ Edit as song** opens it in the editor (120 BPM; onsets within 50 ms
-  become one chord).
+- **● Record** with **Screen** opens a new song in the editor and records the
+  on-screen keys live: notes appear as you play and grow while held; timing
+  starts at your first note (120 BPM; onsets within 50 ms become one chord).
+  With **Piano** it records the microphone and transcribes in the background:
+  **▶ Play** plays it back, **⬇ MIDI file** saves a `.mid`, **✎ Edit as song**
+  opens it in the editor.
 - **✎** opens the song editor (built-in songs are copied first);
   **＋** starts an empty song. Your songs are kept on the device and
   practised like the built-in ones.
@@ -44,7 +45,9 @@ microphone. Recordings of your playing can be turned into MIDI files.
 A piano roll above the keyboard: each key's notes are directly above it, time
 runs upwards, colour is the hand, opacity the velocity.
 
-- **Step input**: play keys to add notes at the green line, which then moves on
+- **● Record** (or R) records what you play at the green line, live; **■ Stop**
+  ends the take (one undo step).
+- **Step input** (when not recording): play keys to add notes at the green line, which then moves on
   by **Length**; keys held together make a chord. **Rest** skips a length.
   Delete right after entering steps the line back.
 - **Touch**: tap a note to select it (**Multi** adds/removes instead); drag it

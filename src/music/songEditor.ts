@@ -139,6 +139,36 @@ export class SongEditor {
     this.changed();
   }
 
+  // ---- live recording (a "take") ----
+  private takeBefore: Snapshot | null = null;
+
+  /** Start a take: the whole take becomes one undo step (none if nothing is played). */
+  beginTake(): void {
+    this.takeBefore = this.snapshot();
+    this.selected.clear();
+    this.changed();
+  }
+
+  /** A key went down during the take; returns the new note's id. Its length grows via takeHold. */
+  takeNote(midi: number, start: number): number {
+    if (this.takeBefore) { this.checkpoint(this.takeBefore); this.takeBefore = null; }
+    const id = this.insert(midi, start, MIN_DUR);
+    this.selected.add(id);
+    this.changed();
+    return id;
+  }
+
+  /** Set the lengths of notes being held: [id, beats] pairs, one change notification. */
+  takeHold(lengths: Iterable<[number, number]>): void {
+    for (const [id, dur] of lengths) {
+      const n = this.song.notes.find((x) => x.id === id);
+      if (n) n.dur = clean(Math.max(MIN_DUR, dur));
+    }
+    this.changed();
+  }
+
+  endTake(): void { this.takeBefore = null; }
+
   // ---- changing the selection ----
   deleteSelected(): void {
     const sel = this.selection;

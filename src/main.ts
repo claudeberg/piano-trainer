@@ -3,7 +3,7 @@ import { SONGS, DEFAULT_BPM, type Song } from './music/songs';
 import { buildSteps, type Hand } from './music/score';
 import { writeMidi, type MidiNote } from './music/midiFile';
 import {
-  loadUserSongs, saveUserSongs, toSong, copyOf, fromRecording, newSongId, DEFAULT_VELOCITY,
+  loadUserSongs, saveUserSongs, toSong, copyOf, fromRecording, newSongId,
   type UserSong,
 } from './music/userSongs';
 import { PracticeSession } from './practice';
@@ -75,9 +75,6 @@ let resampler: StreamResampler | null = null;
 let recording = false;
 let recorded: Float32Array[] = [];
 let lastNotes: MidiNote[] = [];
-/** Screen-key recording: start time (ms) and the notes still held. */
-let keyRecStart = 0;
-const keyRecHeld = new Map<number, number>();
 let player: Player | null = null;
 
 // ---- songs: built-in plus the user's own ----
@@ -126,7 +123,6 @@ const keyboard = new Keyboard(
   (midi) => {
     audio().synth.noteOn(midi);
     if (editor.active) editor.keyDown(midi);
-    else if (recording && settings.recSource === 'keys') keyRecHeld.set(midi, performance.now());
     else {
       const result = session.play(midi);
       applyMoves([{ midi, t: 0, result, timing: session.lastTiming }]);
@@ -135,7 +131,6 @@ const keyboard = new Keyboard(
   (midi) => {
     synth?.noteOff(midi);
     editor.keyUp(midi);
-    endKeyNote(midi, performance.now());
   },
 );
 $('kbd').append(keyboard.el);
@@ -347,29 +342,30 @@ async function setMode(m: Mode): Promise<void> {
 }
 
 // ---- recording -> MIDI ----
-function endKeyNote(midi: number, now: number): void {
-  const t = keyRecHeld.get(midi);
-  if (t === undefined) return;
-  keyRecHeld.delete(midi);
-  lastNotes.push({ midi, start: (t - keyRecStart) / 1000, duration: (now - t) / 1000, velocity: DEFAULT_VELOCITY });
-}
-
 function showRecording(seconds: number): void {
   $('recText').textContent = `${lastNotes.length} notes in ${seconds.toFixed(1)} s`;
   $('recPlay').hidden = $('recSave').hidden = $('recEdit').hidden = lastNotes.length === 0;
 }
 
+/**
+ * Screen: record the on-screen keys live into a new song in the editor, where
+ * notes appear as they are played. Piano: record the microphone and transcribe.
+ */
 async function toggleRecord(): Promise<void> {
+  if (!recording && settings.recSource === 'keys') {
+    const u = newSongFrom([], RECORDING_BPM);
+    openEditor(u);
+    editor.startRecording();
+    return;
+  }
   if (!recording) {
     player?.stop();
-    if (settings.recSource === 'mic' && !(await ensureMic())) return;
+    if (!(await ensureMic())) return;
     recorded = [];
     lastNotes = [];
-    keyRecHeld.clear();
-    keyRecStart = performance.now();
     recording = true;
     $('recPanel').hidden = false;
-    $('recText').textContent = settings.recSource === 'keys' ? 'Recording the keys…' : 'Recording the piano…';
+    $('recText').textContent = 'Recording the piano…';
     $('recPlay').hidden = $('recSave').hidden = $('recEdit').hidden = true;
     render();
     return;
@@ -377,13 +373,6 @@ async function toggleRecord(): Promise<void> {
   recording = false;
   releaseMicIfUnused();
   render();
-  if (settings.recSource === 'keys') {
-    const now = performance.now();
-    for (const m of [...keyRecHeld.keys()]) endKeyNote(m, now);
-    lastNotes.sort((a, b) => a.start - b.start);
-    showRecording((now - keyRecStart) / 1000);
-    return;
-  }
   const total = recorded.reduce((n, a) => n + a.length, 0);
   const pcm = new Float32Array(total);
   let off = 0;
@@ -409,19 +398,24 @@ function togglePlayBack(): void {
   player.play(lastNotes, 0, () => {}, () => { $('recPlay').textContent = '▶ Play'; });
 }
 
-function recordingAsSong(): void {
-  player?.stop();
+/** A new song titled with the date and time, added to the user's songs. */
+function newSongFrom(notes: UserSong['notes'], bpm: number): UserSong {
   const u: UserSong = {
     id: newSongId(),
     title: `Recording ${new Date().toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}`,
-    bpm: RECORDING_BPM,
+    bpm,
     beatsPerBar: 4,
-    notes: fromRecording(lastNotes, RECORDING_BPM),
+    notes,
   };
   userSongs.push(u);
   persistSongs();
+  return u;
+}
+
+function recordingAsSong(): void {
+  player?.stop();
   $('recPanel').hidden = true;
-  openEditor(u);
+  openEditor(newSongFrom(fromRecording(lastNotes, RECORDING_BPM), RECORDING_BPM));
 }
 
 // ---- song editor ----
@@ -528,6 +522,7 @@ document.addEventListener('visibilitychange', () => {
   if (recording) void toggleRecord(); // keep what was recorded so far
   void setMode('idle');
   mic?.stop();
+  editor.stopRecording(); // timing would be meaningless across the pause
   editor.flushSave();
 });
 
