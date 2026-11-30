@@ -103,6 +103,10 @@ export class Conductor {
     const first = this.session.steps[0]?.start ?? 0;
     const last = this.session.steps.at(-1)?.start ?? 0;
     this.beat = Math.max(first - LEAD_IN_BARS * this.beatsPerBar, Math.min(last, beat));
+    // The next notes to play follow the scroll, so the keys and colours do not jump on release.
+    const i = this.session.steps.findIndex((s) => s.start >= this.beat - 1e-6);
+    const at = i < 0 ? this.session.steps.length : i;
+    if (at !== this.session.position) this.session.seek(at);
   }
 
   /**
@@ -111,8 +115,6 @@ export class Conductor {
    */
   scrubEnd(): void {
     this.scrubbing = false;
-    const i = this.session.steps.findIndex((s) => s.start >= this.beat - 1e-6);
-    this.session.seek(i < 0 ? this.session.steps.length : i);
     this.stepStart = this.target();
     this.allowedLag = Math.max(0, this.stepStart - this.beat);
     this.heldSince = null;
@@ -120,7 +122,7 @@ export class Conductor {
 
   /** True while the picture can change without input (rolling, or a timed wait running). */
   get moving(): boolean {
-    if (this.scrubbing) return false;
+    if (this.scrubbing) return true; // the finger or wheel moves it: keep drawing every frame
     if (this.beat < this.target()) return true;
     if (this.session.finished) return false;
     return !this.lenient && this.options.late !== 'wait';
