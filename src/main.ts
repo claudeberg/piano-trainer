@@ -8,6 +8,7 @@ import {
 import { PracticeSession } from './practice';
 import { Keyboard } from './ui/keyboard';
 import { FallingNotes } from './ui/fallingNotes';
+import { bindPointers } from './ui/pointers';
 import { rangeFor } from './ui/layout';
 import { RangePicker } from './ui/rangePicker';
 import { TimingPanel } from './ui/timingPanel';
@@ -132,6 +133,39 @@ let driver: WaitDriver | CalibrationDriver | null = null;
 const falling = new FallingNotes();
 $('stage').prepend(falling.el);
 let conductor: Conductor;
+
+// Drag the falling notes to move through the song (like scrolling the editor):
+// they follow the finger, and practice continues from the first note at the keys.
+/** Finger travel (CSS px) before a touch on the notes becomes a drag. */
+const SCRUB_SLOP_PX = 8;
+let scrub: { id: number; y0: number; beat0: number; active: boolean } | null = null;
+bindPointers(falling.el, {
+  down: (e) => {
+    if (scrub) return; // one finger
+    e.preventDefault();
+    scrub = { id: e.pointerId, y0: e.clientY, beat0: conductor.beat, active: false };
+  },
+  move: (e) => {
+    if (scrub?.id !== e.pointerId) return;
+    const dy = e.clientY - scrub.y0;
+    if (!scrub.active) {
+      if (Math.abs(dy) < SCRUB_SLOP_PX) return;
+      scrub.active = true;
+      conductor.scrubStart();
+    }
+    conductor.scrubTo(scrub.beat0 + dy * falling.beatsPerPx); // finger down: later notes come down
+    falling.draw(conductor.beat);
+  },
+  up: (e) => {
+    if (scrub?.id !== e.pointerId) return;
+    const was = scrub.active;
+    scrub = null;
+    if (!was) return;
+    conductor.scrubEnd();
+    makeDriver();
+    render();
+  },
+});
 const keyboard = new Keyboard(
   (midi) => {
     audio().synth.noteOn(midi);

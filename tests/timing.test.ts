@@ -188,3 +188,31 @@ describe('quick successive presses', () => {
     expect(c.stats).toEqual({ early: 0, ontime: 1, late: 1, missed: 0 });
   });
 });
+
+describe('dragging the notes', () => {
+  it('stops the clock, follows the finger, and continues from the first step at the keys', () => {
+    const { session, c, run, play } = setup('C4 D4 E4 F4 G4', { late: 'wait' });
+    run(4.02);
+    play('C4');            // one mistake-free note; counts are kept
+    c.scrubStart();
+    c.scrubTo(2.5);
+    run(1);
+    expect(c.beat).toBe(2.5); // no rolling while dragging
+    c.scrubEnd();
+    expect(session.position).toBe(3); // F4 at beat 3 is the first step at/after 2.5
+    run(0.25);
+    expect(c.beat).toBeCloseTo(2.75, 6); // rolls on at tempo
+    expect(c.stats.ontime).toBe(1);
+  });
+
+  it('dragging back re-opens earlier steps, clamped to the lead-in', () => {
+    const { session, c, run, play } = setup('C4 D4 E4', { late: 'wait' });
+    run(4.02);
+    play('C4'); play('D4');
+    c.scrubStart();
+    c.scrubTo(-100);
+    expect(c.beat).toBe(-4);
+    c.scrubEnd();
+    expect(session.position).toBe(0);
+  });
+});

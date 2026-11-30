@@ -92,8 +92,35 @@ export class Conductor {
     this.heldSince = null;
   }
 
+  /** True while the player drags the notes: the clock stands still. */
+  private scrubbing = false;
+
+  /** Start dragging the notes: the clock stops and the position follows the finger. */
+  scrubStart(): void { this.scrubbing = true; }
+
+  /** Drag the notes to song position `beat` (clamped to the lead-in .. the end). */
+  scrubTo(beat: number): void {
+    const first = this.session.steps[0]?.start ?? 0;
+    const last = this.session.steps.at(-1)?.start ?? 0;
+    this.beat = Math.max(first - LEAD_IN_BARS * this.beatsPerBar, Math.min(last, beat));
+  }
+
+  /**
+   * Let go: practice continues from the first step at or after the keys,
+   * rolling to it at tempo. Counts so far are kept.
+   */
+  scrubEnd(): void {
+    this.scrubbing = false;
+    const i = this.session.steps.findIndex((s) => s.start >= this.beat - 1e-6);
+    this.session.seek(i < 0 ? this.session.steps.length : i);
+    this.stepStart = this.target();
+    this.allowedLag = Math.max(0, this.stepStart - this.beat);
+    this.heldSince = null;
+  }
+
   /** True while the picture can change without input (rolling, or a timed wait running). */
   get moving(): boolean {
+    if (this.scrubbing) return false;
     if (this.beat < this.target()) return true;
     if (this.session.finished) return false;
     return !this.lenient && this.options.late !== 'wait';
@@ -101,6 +128,7 @@ export class Conductor {
 
   /** Advance dt seconds. */
   tick(dt: number): void {
+    if (this.scrubbing) return;
     this.syncStep();
     const target = this.target();
     const late = this.lenient ? 'wait' : this.options.late;

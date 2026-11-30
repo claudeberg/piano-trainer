@@ -78,6 +78,12 @@ export class PracticeSession {
     return this.finished ? 'done' : 'step';
   }
 
+  /** Continue from step `index` (clamped), nothing of it played. Mistakes are kept. */
+  seek(index: number): void {
+    this.index = Math.max(0, Math.min(this.steps.length, index));
+    this.played.clear();
+  }
+
   /** Move past the current step without playing it (a missed step). */
   skip(): void {
     if (this.finished) return;

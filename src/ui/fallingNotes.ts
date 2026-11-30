@@ -63,6 +63,11 @@ export class FallingNotes {
     this.draw(this.beat);
   }
 
+  /** Song beats per CSS pixel of height (for dragging the notes). */
+  get beatsPerPx(): number {
+    return (VISIBLE_BARS * this.beatsPerBar) / Math.max(1, this.el.clientHeight);
+  }
+
   /** Draw with the keyboard edge at song position `beat`. */
   draw(beat: number): void {
     this.beat = beat;
