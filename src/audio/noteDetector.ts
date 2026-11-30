@@ -67,12 +67,35 @@ const FLUX_MAD_FLOOR = 2;
 const GATE_OVER_FLOOR = 1.5;
 const FLOOR_RISE = 1.0005; // per frame: ~+2 dB per 10 s, so a noisier room is learned
 
+/**
+ * Absolute gate: no note is reported from audio quieter than this (RMS of
+ * the 93 ms analysis window, dBFS). The relative gate alone let a silent
+ * room's hum and clicks through, because gain shares do not depend on level.
+ * Measured (tests/listen.room): false notes in a quiet room came from
+ * windows at -58..-65 dBFS; the app's piano from another device's small
+ * speaker across a room arrived at -31..-41 dBFS at a modest volume.
+ */
+export const MIN_LEVEL_DB = -56;
+/**
+ * Clicks, knocks and handling noise are broadband: the noise template takes
+ * 0.20-0.35 of their frame, against 0.00-0.03 for piano strikes (same tests).
+ * Onsets where it takes more than this are not notes.
+ */
+export const MAX_NOISE_SHARE = 0.12;
+
 export interface NoteOnset {
   midi: number;
   /** Time of the flux onset, seconds (analysis-window centre). */
   t: number;
   /** Peak gain share around the onset (note's gain / frame's total magnitude). */
   gain: number;
+  /**
+   * Found by the gain-peak fallback, without a spectral-flux onset. In a room
+   * these are mostly decaying notes, reverb and noise, not strikes: measured
+   * (tests/listen.room) every false wrong note but one came from here, and
+   * no strike that was not also found by flux.
+   */
+  fallback?: boolean;
 }
 
 export interface FrameResult {
@@ -81,7 +104,7 @@ export interface FrameResult {
   loud: boolean;
 }
 
-interface OnsetWindow { frame: number; t: number; end: number; best: Map<number, number> }
+interface OnsetWindow { frame: number; t: number; end: number; best: Map<number, number>; noise: number; levelDb: number }
 
 export class NoteDetector {
   private spectra: Float32Array[] = [];
@@ -145,8 +168,9 @@ export class NoteDetector {
    * @param flux       spectral flux of the frame (SpectralFlux.next)
    * @param t          frame time, seconds
    * @param candidates notes to model in this frame
+   * @param levelDb    RMS level of the frame's audio, dBFS
    */
-  process(spec: Float32Array, flux: number, t: number, candidates: readonly number[]): FrameResult {
+  process(spec: Float32Array, flux: number, t: number, candidates: readonly number[], levelDb = 0): FrameResult {
     let total = 0;
     for (let b = 0; b < N_BINS; b++) total += spec[b];
     this.floor = Math.min(this.floor * FLOOR_RISE, total);
@@ -171,11 +195,16 @@ export class NoteDetector {
         const onsetFrame = this.frame - ONSET_DELAY;
         const best = new Map<number, number>();
         for (const g of this.recentGains) for (const [m, v] of g) best.set(m, Math.max(best.get(m) ?? 0, v));
-        this.windows.push({ frame: onsetFrame, t: this.times[i], end: onsetFrame + WINDOW_AFTER, best });
+        this.windows.push({ frame: onsetFrame, t: this.times[i], end: onsetFrame + WINDOW_AFTER, best, noise: 0, levelDb: -Infinity });
       }
     }
 
-    for (const win of this.windows) for (const [m, v] of gains) win.best.set(m, Math.max(win.best.get(m) ?? 0, v));
+    const noiseShare = total > 0 ? this.noiseGain / total : 0;
+    for (const win of this.windows) {
+      for (const [m, v] of gains) win.best.set(m, Math.max(win.best.get(m) ?? 0, v));
+      win.noise = Math.max(win.noise, noiseShare);
+      win.levelDb = Math.max(win.levelDb, levelDb);
+    }
 
     const onsets: NoteOnset[] = [];
     // Fallback: gain peak of a single note at frame - 2 without a flux onset.
@@ -183,16 +212,18 @@ export class NoteDetector {
       // recentGains holds frames -3, -2, -1; candidate peak at -2, neighbours -3, -1 and this frame.
       const [g0, g1, g2] = this.recentGains;
       for (const [m, v] of g1) {
+        if (levelDb < MIN_LEVEL_DB || noiseShare > MAX_NOISE_SHARE) break;
         if (v < FALLBACK_GAIN || v <= (g0.get(m) ?? 0) || v < (g2.get(m) ?? 0) || v < (gains.get(m) ?? 0)) continue;
         const f = this.frame - 2;
         if (f - (this.lastReported.get(m) ?? -Infinity) < MIN_GAP_FRAMES) continue;
         if (this.windows.some((w) => Math.abs(w.frame - f) <= WINDOW_AFTER)) continue; // a flux window will report it
-        onsets.push({ midi: m, t: this.times[this.times.length - 3] ?? t, gain: v });
+        onsets.push({ midi: m, t: this.times[this.times.length - 3] ?? t, gain: v, fallback: true });
         this.lastReported.set(m, f);
       }
     }
     for (const win of this.windows) {
       if (this.frame < win.end) continue;
+      if (win.levelDb < MIN_LEVEL_DB || win.noise > MAX_NOISE_SHARE) continue;
       for (const [m, g] of win.best) {
         if (g < MIN_GAIN) continue;
         if (win.frame - (this.lastReported.get(m) ?? -Infinity) < MIN_GAP_FRAMES) continue;

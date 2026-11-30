@@ -117,7 +117,7 @@ export class WaitDriver {
         }
         continue;
       }
-      if (o.gain < WRONG_GAIN) continue;
+      if (o.gain < WRONG_GAIN || o.fallback) continue; // a fallback onset may credit a note, never count a mistake
       const related = [...s.remaining, ...this.recent()].some((n) => RELATED.has(Math.abs(n - o.midi)));
       if (related) continue;
       play(o.midi, o.t);

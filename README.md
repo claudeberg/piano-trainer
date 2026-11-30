@@ -103,6 +103,11 @@ audio or ML code), following published methods:
   next steps and their ±2-semitone neighbours) are modelled (Benetos,
   Klapuri & Dixon 2012; Cheng, Hu & Saul 2008). A note counts only if it is
   the strongest within ±2 semitones at that onset.
+- **Silence**: nothing is reported from audio quieter than −56 dBFS (about
+  where the level bar is empty), nor from broadband bursts (clicks, knocks:
+  the noise template takes > 12 % of the frame). Notes found without a flux
+  onset (the gain-peak fallback) can credit the expected note but never count
+  as a mistake.
 - **Adaptation**: templates start from real Yamaha C5 recordings (Salamander
   Grand Piano) and move towards your piano from confirmed notes
   (score-informed dictionary learning, Ewert, Wang, Müller & Sandler 2016).
@@ -125,6 +130,9 @@ for other pianos. Listen to examples via `npm run fixtures` + the tests.
 | Response after a strike (median) | 163 ms |
 | Recording the piano, onset F1 (songs) | 0.90–0.96 (precision 0.97–1.00) |
 | Recording the piano, Lang Lang Liszt excerpt (other piano, pedal) | 0.29 |
+| Quiet room (−75 / −65 / −55 dBFS) with hum, clicks and knocks | no notes |
+| App's piano (right hand) from another device's small speaker across a room (−20 / −35 dBFS peak) | completes; 1 / 3 false mistakes |
+| Same, both hands | **fails**: bass notes not heard through a small speaker (stuck at step 8 of 42) |
 | Wait mode, app's own synth (offline render), all 7 songs both hands | every step, 0–1 false mistakes; same through a 250 Hz high-pass (small speaker) |
 | Wait mode on a different (synthetic) timbre, uncalibrated | several songs stall: calibrate |
 | Live CPU cost | 2.4 ms per 23 ms frame here (~10 %) |

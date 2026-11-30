@@ -39,7 +39,10 @@ export class Listener {
         const flux = this.sf.next(this.buf);
         // Frame time = centre of the analysis window.
         const t = (this.total - FFT_SIZE / 2) / SAMPLE_RATE;
-        onFrame(this.detector.process(this.spec, flux, t, candidates()));
+        let e = 0;
+        for (let k = 0; k < FFT_SIZE; k++) e += this.buf[k] * this.buf[k];
+        const levelDb = 10 * Math.log10(e / FFT_SIZE + 1e-20);
+        onFrame(this.detector.process(this.spec, flux, t, candidates(), levelDb));
       }
     }
   }
