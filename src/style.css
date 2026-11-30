@@ -266,3 +266,18 @@ button.primary { background: var(--right); border-color: var(--right); }
   .tp-grid { grid-template-columns: max-content max-content max-content 1fr; }
 }
 #sound { flex: none; }
+
+/* Pitch bend: a bar on the key from where the finger touched to the bend
+   (dark with a white edge: visible on white, black and coloured keys), and the
+   bend in semitones in place of the key's name. */
+.key .bend {
+  position: absolute;
+  left: 32%;
+  right: 32%;
+  border-radius: 4px;
+  background: rgba(20, 22, 28, 0.85);
+  border: 2px solid #fff;
+  pointer-events: none;
+}
+.key .label[data-bend] { visibility: visible; }
+.key .label[data-bend]::after { content: attr(data-bend); font-weight: 700; }

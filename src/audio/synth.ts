@@ -144,7 +144,16 @@ export function isSoundId(v: unknown): v is SoundId {
   return typeof v === 'string' && Object.prototype.hasOwnProperty.call(SOUNDS, v);
 }
 
-interface Voice { gain: GainNode; osc: AudioScheduledSourceNode; sustaining: boolean; release: number }
+interface Voice {
+  gain: GainNode;
+  osc: AudioScheduledSourceNode;
+  sustaining: boolean;
+  release: number;
+  /** Recorded piano: playback rate of the unbent note (pitch bend scales it). */
+  rate?: number;
+}
+/** Time constant of pitch-bend changes: follows the finger without zipper noise (s). */
+const BEND_TAU_S = 0.01;
 
 export class Synth {
   private voices = new Map<number, Voice>();
@@ -243,8 +252,17 @@ export class Synth {
     gain.gain.value = SAMPLE_GAIN_AT_100 * (velocity / VELOCITY_REF) ** 2;
     src.connect(gain).connect(this.out);
     src.start(t);
-    this.voices.set(midi, { gain, osc: src, sustaining: false, release: SAMPLE_RELEASE_TAU_S });
+    this.voices.set(midi, { gain, osc: src, sustaining: false, release: SAMPLE_RELEASE_TAU_S, rate: src.playbackRate.value });
     this.quietAt = Math.max(this.quietAt, t + src.buffer.duration / src.playbackRate.value);
+  }
+
+  /** Bend a sounding note by `semitones` (0 = back to its pitch). */
+  bend(midi: number, semitones: number): void {
+    const v = this.voices.get(midi);
+    if (!v) return;
+    const t = this.ctx.currentTime;
+    if (v.osc instanceof OscillatorNode) v.osc.detune.setTargetAtTime(semitones * 100, t, BEND_TAU_S);
+    else if (v.osc instanceof AudioBufferSourceNode && v.rate) v.osc.playbackRate.setTargetAtTime(v.rate * 2 ** (semitones / 12), t, BEND_TAU_S);
   }
 
   noteOff(midi: number): void {

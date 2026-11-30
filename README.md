@@ -41,6 +41,11 @@ microphone. Record what you play, on screen or on a real piano, into songs you c
   **＋** starts an empty song. Your songs are kept on the device and
   practised like the built-in ones.
 
+- **Pitch bend**: hold a key and slide up or down to bend it up to ±2 semitones
+  (half a key height from where you touched). The key shows a bar and the bend
+  (▲1.4). Sliding sideways still glides across keys; a finger's first clear
+  movement decides which.
+
 ### Song editor
 
 A piano roll above the keyboard: each key's notes are directly above it, time
