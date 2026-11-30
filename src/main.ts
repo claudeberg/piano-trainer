@@ -6,6 +6,8 @@ import { PracticeSession } from './practice';
 import { Keyboard } from './ui/keyboard';
 import { FallingNotes } from './ui/fallingNotes';
 import { rangeFor } from './ui/layout';
+import { RangePicker } from './ui/rangePicker';
+import { midiToName } from './music/notes';
 import { Synth } from './audio/synth';
 import { MicCapture } from './audio/capture';
 import { StreamResampler } from './audio/resample';
@@ -77,14 +79,41 @@ const keyboard = new Keyboard(
 );
 $('kbd').append(keyboard.el);
 
+const keysBtn = $<HTMLButtonElement>('keys');
+const picker = new RangePicker(
+  (r) => { settings.keys = r; saveSettings(settings); applyRange(); },
+  () => { picker.hide(); keysBtn.setAttribute('aria-pressed', 'false'); },
+);
+$('kbd').before(picker.el);
+
 function loadSong(s: Song): void {
   song = s;
   const hands = handsOf(settings.hands);
   session = new PracticeSession(buildSteps(s.events, hands), { ignoreOctave: settings.ignoreOctave });
-  const [lo, hi] = rangeFor(s.events.map((e) => e.midi));
-  keyboard.setRange(lo, hi);
-  falling.setSong(s.events.filter((e) => hands.has(e.hand)), s.barStarts, s.beatsPerBar, lo, hi);
   makeDriver();
+  applyRange();
+}
+
+/** Range that fits the whole song (both hands, so switching hands keeps the keyboard still). */
+function songRange(): [number, number] {
+  return rangeFor(song.events.map((e) => e.midi));
+}
+
+/** Show the keyboard range from settings: fitted to the song, or the user's fixed range. */
+function applyRange(): void {
+  const fitted = songRange();
+  picker.setFitted(fitted);
+  const [lo, hi] = settings.keys.fit ? fitted : [settings.keys.low, settings.keys.high];
+  const hands = handsOf(settings.hands);
+  const events = song.events.filter((e) => hands.has(e.hand));
+  keyboard.setRange(lo, hi);
+  falling.setSong(events, song.barStarts, song.beatsPerBar, lo, hi);
+  // Notes outside the shown keys cannot be seen or tapped: say so.
+  const notes = events.map((e) => e.midi);
+  const min = Math.min(...notes), max = Math.max(...notes);
+  const outside = $('outside');
+  outside.hidden = min >= lo && max <= hi;
+  outside.textContent = `Song uses ${midiToName(min)}–${midiToName(max)}: some notes are outside the keys`;
   render();
 }
 
@@ -281,6 +310,10 @@ $('again').addEventListener('click', restart);
 listenBtn.addEventListener('click', () => void setMode(mode === 'listen' ? 'idle' : 'listen'));
 calBtn.addEventListener('click', () => void setMode(mode === 'calibrate' ? 'idle' : 'calibrate'));
 recBtn.addEventListener('click', () => void toggleRecord());
+keysBtn.addEventListener('click', () => {
+  if (picker.el.hidden) { picker.show(settings.keys, songRange()); keysBtn.setAttribute('aria-pressed', 'true'); }
+  else { picker.hide(); keysBtn.setAttribute('aria-pressed', 'false'); }
+});
 $('recPlay').addEventListener('click', playBack);
 $('recSave').addEventListener('click', saveMidi);
 $('resetCal').addEventListener('click', () => {

@@ -33,3 +33,58 @@ export function rangeFor(notes: readonly number[]): [number, number] {
   if (high - low + 1 < 24) high = low + 23;
   return [low, high];
 }
+
+// ---- user-chosen keyboard range ----
+/** 88-key piano: A0 (MIDI 21) to C8 (MIDI 108). */
+export const PIANO_LOW = 21;
+export const PIANO_HIGH = 108;
+/**
+ * Range endstops snap to octave boundaries: the low end to a C (or A0, the
+ * bottom of the piano), the high end to a B (or C8, the top). Every range is
+ * therefore whole octaves plus, at the extremes, the piano's partial octaves.
+ */
+export const LOW_STOPS: readonly number[] = [PIANO_LOW, ...Array.from({ length: 7 }, (_, i) => 24 + 12 * i)];   // A0, C1..C7
+export const HIGH_STOPS: readonly number[] = [...Array.from({ length: 7 }, (_, i) => 35 + 12 * i), PIANO_HIGH]; // B1..B7, C8
+/** Smallest range: one octave. */
+export const MIN_SPAN = 12;
+
+/** Left edge of `low`'s key and right edge of `high`'s key, as fractions of the full piano width. */
+export function pianoEdges(low: number, high: number): [number, number] {
+  const keys = keyLayout(PIANO_LOW, PIANO_HIGH);
+  const lo = keys.find((k) => k.midi === low)!;
+  const hi = keys.find((k) => k.midi === high)!;
+  return [lo.x, hi.x + hi.w];
+}
+
+/** The stop whose key edge is nearest to x (fraction of the full piano width). */
+export function nearestStop(x: number, end: 'low' | 'high'): number {
+  const stops = end === 'low' ? LOW_STOPS : HIGH_STOPS;
+  let best = stops[0], bestD = Infinity;
+  for (const s of stops) {
+    const [l, r] = pianoEdges(s, s);
+    const d = Math.abs((end === 'low' ? l : r) - x);
+    if (d < bestD) { bestD = d; best = s; }
+  }
+  return best;
+}
+
+/**
+ * Move one end of a range to `stop`, keeping at least MIN_SPAN keys by
+ * pushing the other end along when they would collide.
+ */
+export function moveEnd(range: [number, number], end: 'low' | 'high', stop: number): [number, number] {
+  let [low, high] = range;
+  if (end === 'low') {
+    low = Math.min(stop, LOW_STOPS[LOW_STOPS.length - 1]);
+    if (high - low + 1 < MIN_SPAN) high = HIGH_STOPS.find((h) => h - low + 1 >= MIN_SPAN)!;
+  } else {
+    high = Math.max(stop, HIGH_STOPS[0]);
+    if (high - low + 1 < MIN_SPAN) low = [...LOW_STOPS].reverse().find((l) => high - l + 1 >= MIN_SPAN)!;
+  }
+  return [low, high];
+}
+
+export function isValidRange(low: unknown, high: unknown): boolean {
+  return LOW_STOPS.includes(low as number) && HIGH_STOPS.includes(high as number)
+    && (high as number) - (low as number) + 1 >= MIN_SPAN;
+}
