@@ -90,6 +90,7 @@ function loadSong(s: Song): void {
   song = s;
   const hands = handsOf(settings.hands);
   session = new PracticeSession(buildSteps(s.events, hands), { ignoreOctave: settings.ignoreOctave });
+  falling.setSong(s.events.filter((e) => hands.has(e.hand)), s.barStarts, s.beatsPerBar, s.bpm);
   makeDriver();
   applyRange();
 }
@@ -107,7 +108,7 @@ function applyRange(): void {
   const hands = handsOf(settings.hands);
   const events = song.events.filter((e) => hands.has(e.hand));
   keyboard.setRange(lo, hi);
-  falling.setSong(events, song.barStarts, song.beatsPerBar, lo, hi);
+  falling.setRange(lo, hi);
   // Notes outside the shown keys cannot be seen or tapped: say so.
   const notes = events.map((e) => e.midi);
   const min = Math.min(...notes), max = Math.max(...notes);
