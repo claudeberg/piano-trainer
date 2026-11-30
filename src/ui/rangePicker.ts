@@ -1,3 +1,4 @@
+import { bindPointers } from './pointers';
 import { midiToName } from '../music/notes';
 import { keyLayout, pianoEdges, nearestStop, moveEnd, PIANO_LOW, PIANO_HIGH } from './layout';
 import type { KeyRange } from '../settings';
@@ -111,12 +112,7 @@ export class RangePicker {
     return h;
   }
 
-  /**
-   * Drag on the whole strip: a handle moves its own end, anywhere else moves
-   * the nearer end. The drag is followed with window listeners filtered by
-   * pointerId, so it does not depend on pointer capture (which did not keep
-   * the drag on iPad).
-   */
+  /** Drag on the whole strip: a handle moves its own end, anywhere else moves the nearer end. */
   private bindDrag(): void {
     let drag: { id: number; end: 'low' | 'high'; handle: HTMLElement } | null = null;
     const move = (clientX: number) => {
@@ -127,25 +123,25 @@ export class RangePicker {
       const [low, high] = moveEnd(this.shown(), drag.end, nearestStop(x, drag.end));
       if (this.range.fit || low !== this.range.low || high !== this.range.high) this.set({ fit: false, low, high });
     };
-    this.track.addEventListener('pointerdown', (e) => {
-      if (drag) return; // one finger drags
-      e.preventDefault();
-      const box = this.track.getBoundingClientRect();
-      const x = (e.clientX - box.left) / box.width;
-      const onHandle = (e.target as HTMLElement).closest<HTMLElement>('.rp-handle');
-      const [l, r] = pianoEdges(...this.shown());
-      const end = (onHandle?.dataset.end as 'low' | 'high' | undefined) ?? (Math.abs(x - l) <= Math.abs(x - r) ? 'low' : 'high');
-      drag = { id: e.pointerId, end, handle: this.handles[end] };
-      drag.handle.classList.add('drag');
-      move(e.clientX);
+    bindPointers(this.track, {
+      down: (e) => {
+        if (drag) return; // one finger drags
+        e.preventDefault();
+        const box = this.track.getBoundingClientRect();
+        const x = (e.clientX - box.left) / box.width;
+        const onHandle = (e.target as HTMLElement | null)?.closest<HTMLElement>('.rp-handle');
+        const [l, r] = pianoEdges(...this.shown());
+        const end = (onHandle?.dataset.end as 'low' | 'high' | undefined) ?? (Math.abs(x - l) <= Math.abs(x - r) ? 'low' : 'high');
+        drag = { id: e.pointerId, end, handle: this.handles[end] };
+        drag.handle.classList.add('drag');
+        move(e.clientX);
+      },
+      move: (e) => { if (drag?.id === e.pointerId) move(e.clientX); },
+      up: (e) => {
+        if (drag?.id !== e.pointerId) return;
+        drag.handle.classList.remove('drag');
+        drag = null;
+      },
     });
-    window.addEventListener('pointermove', (e) => { if (drag?.id === e.pointerId) move(e.clientX); });
-    const up = (e: PointerEvent) => {
-      if (drag?.id !== e.pointerId) return;
-      drag.handle.classList.remove('drag');
-      drag = null;
-    };
-    window.addEventListener('pointerup', up);
-    window.addEventListener('pointercancel', up);
   }
 }
