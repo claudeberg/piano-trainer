@@ -290,6 +290,7 @@ function frame(now: number): void {
   lastFrame = now;
   conductor.tick(dt);
   if (session.position !== shownStep) render(); // a step was missed by timing
+  else if (conductor.over && $('done').hidden) render(); // the last note has run its length
   falling.draw(conductor.beat);
   raf = conductor.moving ? requestAnimationFrame(frame) : 0;
 }
@@ -387,8 +388,9 @@ function render(): void {
   calBtn.setAttribute('aria-pressed', String(mode === 'calibrate'));
   $('meter').hidden = !mic?.running;
 
-  $('done').hidden = !session.finished || session.steps.length === 0;
-  if (session.finished) {
+  // Done once the last note has run its length, not when its key is pressed.
+  $('done').hidden = !conductor.over || session.steps.length === 0;
+  if (conductor.over) {
     const m = session.mistakes, st = conductor.stats;
     let text = m === 0 && st.missed === 0 ? 'Done, no mistakes!'
       : `Done, ${m} mistake${m === 1 ? '' : 's'}${st.missed ? `, ${st.missed} missed` : ''}.`;
