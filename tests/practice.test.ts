@@ -39,7 +39,8 @@ describe('PracticeSession', () => {
     s.restart();
     expect([s.position, s.mistakes, s.remaining]).toEqual([0, 0, [48, 60]]);
   });
-  it('rejects empty songs', () => {
-    expect(() => new PracticeSession([], { ignoreOctave: false })).toThrow();
+  it('an empty song (new, or no notes for the chosen hand) is finished and ignores keys', () => {
+    const s = new PracticeSession([], { ignoreOctave: false });
+    expect([s.finished, s.current, s.remaining, s.play(60), s.mistakes]).toEqual([true, null, [], 'ignored', 0]);
   });
 });

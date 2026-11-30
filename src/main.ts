@@ -253,7 +253,9 @@ function render(): void {
   shownStep = session.position;
   kick();
 
-  $('progress').textContent = `${Math.min(session.position, session.steps.length)} / ${session.steps.length}`;
+  $('progress').textContent = session.steps.length
+    ? `${Math.min(session.position, session.steps.length)} / ${session.steps.length}`
+    : song.events.length ? 'No notes for this hand: choose Left, Right or Both' : 'This song has no notes yet: ✎ to add some';
   $('mistakes').textContent = `Mistakes: ${session.mistakes}`;
   $('missed').hidden = conductor.stats.missed === 0;
   $('missed').textContent = `Missed: ${conductor.stats.missed}`;

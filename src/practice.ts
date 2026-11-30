@@ -34,9 +34,8 @@ export class PracticeSession {
   /** How the last counted note was timed (null without timing rules). */
   lastTiming: Timing | null = null;
 
-  constructor(readonly steps: readonly Step[], public options: PracticeOptions) {
-    if (steps.length === 0) throw new Error('Song has no notes');
-  }
+  /** An empty session (a new song, or no notes for the chosen hand) is finished from the start. */
+  constructor(readonly steps: readonly Step[], public options: PracticeOptions) {}
 
   get position(): number { return this.index; }
   get mistakes(): number { return this.mistakeCount; }
