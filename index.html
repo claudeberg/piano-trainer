@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <!-- "Add to Home Screen" on iPad opens full screen without Safari's toolbars. -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Piano Trainer" />
+    <meta name="theme-color" content="#14161c" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 rx=%223%22 fill=%22%234f8cff%22/%3E%3Crect x=%224%22 y=%222%22 width=%223%22 height=%228%22 fill=%22%23fff%22/%3E%3Crect x=%229%22 y=%222%22 width=%223%22 height=%228%22 fill=%22%23fff%22/%3E%3C/svg%3E" />
+    <title>Piano Trainer</title>
+    <script type="module" crossorigin src="./assets/index-hAozU7AS.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DAjm7uNP.css">
+  </head>
+  <body>
+    <header class="bar practice">
+      <select id="song" aria-label="Song"></select>
+      <button id="edit" type="button" class="icon song-only" title="Edit this song (built-in songs are copied first)" aria-label="Edit song">✎</button>
+      <button id="newSong" type="button" class="icon" title="New empty song" aria-label="New song">＋</button>
+      <div class="seg song-only" role="radiogroup" aria-label="Hands">
+        <button type="button" data-hands="L" role="radio">Left</button>
+        <button type="button" data-hands="R" role="radio">Right</button>
+        <button type="button" data-hands="LR" role="radio">Both</button>
+      </div>
+      <button id="restart" type="button" class="song-only">Restart</button>
+      <label class="toggle song-only"><input id="octave" type="checkbox" /> Any octave</label>
+      <button id="timingBtn" type="button" aria-pressed="false" class="song-only">Timing</button>
+      <button id="keys" type="button" aria-pressed="false">Keys</button>
+      <button id="pedalBtn" type="button" aria-pressed="false" title="Show the bend wheel and the pedal">Pedal</button>
+      <select id="sound" aria-label="Sound"></select>
+      <button id="soundEdit" type="button" class="icon" aria-pressed="false" title="Instrument builder: edit this sound or make your own" aria-label="Instrument builder">🎛</button>
+      <button id="listen" type="button" aria-pressed="false" class="push-right">🎤 Listen</button>
+      <select id="listenWith" aria-label="Listener" title="What listens to the piano, when practising and recording">
+        <option value="builtin">Built-in listener</option>
+        <option value="neural">Neural listener (54 MB)</option>
+      </select>
+      <button id="calibrate" type="button" aria-pressed="false" class="song-only">Calibrate</button>
+      <button id="record" type="button" title="Record what you play into a new song">● Record</button>
+      <div class="seg" role="radiogroup" aria-label="Record from">
+        <button type="button" data-rec="keys" role="radio" title="Record the on-screen keyboard">Screen</button>
+        <button type="button" data-rec="mic" role="radio" title="Record a real piano through the microphone">Piano</button>
+      </div>
+    </header>
+
+    <header class="bar editor">
+      <button id="edDone" type="button" title="Leave the editor and practise this song">‹ Practice</button>
+      <input id="edTitle" type="text" aria-label="Song title" maxlength="80" />
+      <button id="edUndo" type="button" title="Undo (⌘Z)" aria-label="Undo">↶</button>
+      <button id="edRedo" type="button" title="Redo (⇧⌘Z)" aria-label="Redo">↷</button>
+      <label class="field">BPM <input id="edBpm" type="number" min="20" max="300" step="1" inputmode="numeric" /></label>
+      <label class="field">Beats per bar <input id="edBeats" type="number" min="1" max="12" step="1" inputmode="numeric" /></label>
+      <span class="spacer"></span>
+      <button id="edImport" type="button">Import MIDI</button>
+      <input id="edFile" type="file" accept=".mid,.midi,audio/midi,audio/x-midi" hidden />
+      <button id="edExport" type="button">Export MIDI</button>
+      <button id="edDelete" type="button" class="danger">Delete song</button>
+    </header>
+
+    <section class="edtools editor">
+      <button id="edPlay" type="button" title="Hear the song from the green line (space)">▶ Playback</button>
+      <button id="edRec" type="button" aria-pressed="false" title="Record what you play at the green line (R)">● Record</button>
+      <div class="seg" role="radiogroup" aria-label="Record from">
+        <button type="button" data-rec="keys" role="radio" title="Record the on-screen keyboard">Screen</button>
+        <button type="button" data-rec="mic" role="radio" title="Record a real piano through the microphone">Piano</button>
+      </div>
+      <span class="sep"></span>
+      <label class="field">Snap <select id="edGrid"></select></label>
+      <label class="field">Length <select id="edLen"></select></label>
+      <button id="edRest" type="button" title="Move the green line on by one note length">Rest</button>
+      <span class="sep"></span>
+      <button id="edCut" type="button" data-sel>Cut</button>
+      <button id="edCopy" type="button" data-sel>Copy</button>
+      <button id="edPaste" type="button" title="Paste at the green line">Paste</button>
+      <button id="edDup" type="button" data-sel title="⌘D">Duplicate</button>
+      <button id="edDel" type="button" data-sel class="danger">Delete</button>
+    </section>
+
+    <section class="edtools editor">
+      <button id="edMulti" type="button" aria-pressed="false" title="Tap notes to add or remove them from the selection">Multi</button>
+      <button id="edAll" type="button" title="⌘A">All</button>
+      <span class="sep"></span>
+      <button id="edOctDown" type="button" data-sel title="⇧←">−8va</button>
+      <button id="edDown" type="button" data-sel title="←">−1</button>
+      <button id="edUp" type="button" data-sel title="→">+1</button>
+      <button id="edOctUp" type="button" data-sel title="⇧→">+8va</button>
+      <button id="edQuant" type="button" title="Snap starts and lengths to the Snap value (selection, or the whole song)">Quantize</button>
+      <span class="sep"></span>
+      <div class="seg" role="group" aria-label="Hand">
+        <button id="edHandL" type="button" data-sel>Left</button>
+        <button id="edHandR" type="button" data-sel>Right</button>
+      </div>
+      <label class="field">Velocity <input id="edVel" type="range" min="1" max="127" data-sel /> <span id="edVelVal" class="num"></span></label>
+      <span id="edInfo" class="info"></span>
+    </section>
+
+    <section class="status practice">
+      <span id="progress" class="song-only"></span>
+      <span id="mistakes" class="song-only"></span>
+      <span id="missed" class="song-only" hidden></span>
+      <span id="mode" class="mode"></span>
+      <div id="meter" class="meter" hidden aria-hidden="true"><div id="level" class="level"></div></div>
+      <span id="outside" class="outside" hidden></span>
+      <span id="calib" class="calib"></span>
+      <button id="resetCal" type="button" class="link" hidden>Reset calibration</button>
+      <span id="build" class="build"></span>
+    </section>
+
+
+    <p id="error" class="error" hidden></p>
+
+    <div id="play" class="play">
+    <div class="playcol">
+    <main id="stage" class="stage">
+      <div id="done" class="done practice song-only" hidden>
+        <p id="doneText"></p>
+        <button id="again" type="button">Play again</button>
+      </div>
+    </main>
+
+    <footer id="kbd" class="kbd-wrap"></footer>
+    </div>
+    </div>
+  </body>
+</html>
