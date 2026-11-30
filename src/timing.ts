@@ -75,13 +75,20 @@ export class Conductor {
 
   get beatsPerS(): number { return (this.bpm / 60) * this.options.speed; }
 
+  /** Where the last note ends (beats). */
+  get end(): number {
+    const last = this.session.steps.at(-1);
+    return last ? Math.max(...last.events.map((e) => e.start + e.dur)) : 0;
+  }
+
+  /** True once every step is played and the last note has run its length at tempo. */
+  get over(): boolean { return this.session.finished && this.beat >= this.end - 1e-6; }
+
   /** Start of the current step, or where the roll-out ends once the song is finished. */
   private target(): number {
     const s = this.session.current;
     if (s) return s.start;
-    const last = this.session.steps.at(-1);
-    const end = last ? Math.max(...last.events.map((e) => e.start + e.dur)) : 0;
-    return end + ROLL_OUT_BARS * this.beatsPerBar;
+    return this.end + ROLL_OUT_BARS * this.beatsPerBar;
   }
 
   restart(): void {

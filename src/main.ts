@@ -14,9 +14,9 @@ import { RangePicker } from './ui/rangePicker';
 import { TimingPanel } from './ui/timingPanel';
 import { Conductor } from './timing';
 import { midiToName } from './music/notes';
-import { Synth, SOUNDS, type SoundId, type SoundDef } from './audio/synth';
+import { SOUNDS, type SoundId, type SoundDef } from './audio/synth';
 import { loadPianoSamples } from './audio/pianoSamples';
-import { MicCapture } from './audio/capture';
+import { AudioEngine } from './audio/engine';
 import { StreamResampler } from './audio/resample';
 import { Listener } from './audio/listener';
 import { NoteDictionary } from './audio/nmf';
@@ -52,46 +52,9 @@ const stored = loadTemplates();
 let dict = stored ? new NoteDictionary(stored) : new NoteDictionary();
 let calibrated = stored !== null;
 
-// ---- audio (created on the first gesture: iOS only starts audio from one) ----
-let ctx: AudioContext | null = null;
-let synth: Synth | null = null;
-
-/**
- * iPhone / iPad. iPadOS reports itself as a Mac ("MacIntel"), so it is told
- * apart by touch points (desktop Macs report 0). The audio workarounds below
- * are for iOS only: on a Mac they made Safari's audio stop until Safari was
- * restarted, and there is no silent switch or screen lock to work around.
- */
-const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent)
-  || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-
-/**
- * iOS 17+ Audio Session API. "playback" plays even in silent mode (the default
- * "auto" lets the silent switch mute it), but Safari refuses microphone capture
- * under it ("AudioSession category is not compatible with audio capture").
- * So on iOS: "play-and-record" while the mic is on, "playback" otherwise.
- * Elsewhere the session is left alone (macOS Safari also has the API).
- */
-function setAudioSession(type: 'playback' | 'play-and-record'): void {
-  if (!IOS) return;
-  const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
-  if (session) session.type = type;
-}
-
-/** Stop the microphone and return to the playback session. */
-function stopMic(): void {
-  mic?.stop();
-  void micCtx?.suspend(); // nothing to process until the mic is used again
-  setAudioSession('playback');
-}
-
-/**
- * Set when the page was hidden (screen locked, app switched). iOS interrupts
- * audio then, and an AudioContext that lived through it can stay silent or
- * stuck after unlocking even when resume() is called, so the next key press
- * builds a fresh one.
- */
-let audioStale = false;
+// ---- audio: one context for the visit, see audio/engine.ts ----
+const engine = new AudioEngine(settings.sound, (chunk) => onChunk(chunk));
+const audio = () => engine.get();
 
 // Start loading the recorded piano now, so it is ready by the first key press.
 // An offline context decodes without the user gesture a live one needs.
@@ -99,32 +62,7 @@ if ((SOUNDS[settings.sound] as SoundDef).sampled) {
   void loadPianoSamples(new OfflineAudioContext(1, 1, 44100)).catch(() => { /* the synthesised piano plays instead */ });
 }
 
-function audio(): { ctx: AudioContext; synth: Synth } {
-  if (ctx && (audioStale || ctx.state === 'closed')) {
-    void ctx.close().catch(() => { /* already closed */ });
-    ctx = null;
-    synth = null;
-  }
-  audioStale = false;
-  if (!ctx) {
-    setAudioSession('playback');
-    ctx = new AudioContext({ latencyHint: 'interactive' });
-    synth = new Synth(ctx);
-    synth.setSound(settings.sound);
-  }
-  // 'interrupted' (WebKit) or 'suspended': try to resume, and only if that
-  // fails build a fresh context on the next touch. Rebuilding at once on every
-  // touch while WebKit reports 'interrupted' closed each context before its
-  // sound came out (silent Safari on macOS, where output runs ~1 s behind).
-  if (ctx.state !== 'running') {
-    const c = ctx;
-    c.resume().catch(() => { if (ctx === c) audioStale = true; });
-  }
-  return { ctx, synth: synth! };
-}
-
 // ---- microphone state (declared before first render) ----
-let mic: MicCapture | null = null;
 let listener: Listener | null = null;
 let resampler: StreamResampler | null = null;
 /** Live transcription of the microphone while the editor records (a worker), and where its notes go. */
@@ -232,28 +170,43 @@ falling.el.addEventListener('wheel', (e) => {
     render();
   }, WHEEL_END_MS);
 }, { passive: false });
+/**
+ * Screen keys pressed before their note was in the timing window (the press
+ * did nothing) and still held: they count when the note arrives, as if
+ * pressed then. A key that already counted is not in here, so holding it
+ * does not also play the next note on that key.
+ */
+const heldEarly = new Set<number>();
+
+function countHeldEarly(): void {
+  for (const m of heldEarly) {
+    const due = session.remaining.some((r) => r === m || (settings.ignoreOctave && r % 12 === m % 12));
+    if (!due) continue;
+    const result = session.play(m);
+    if (result === 'ignored') continue; // still too early
+    heldEarly.delete(m);
+    applyMoves([{ midi: m, t: 0, result, timing: session.lastTiming }]);
+  }
+}
+
 const keyboard = new Keyboard(
   (midi) => {
     audio().synth.noteOn(midi);
     if (editor.active) editor.keyDown(midi);
     else {
       const result = session.play(midi);
+      if (result === 'ignored') heldEarly.add(midi);
       applyMoves([{ midi, t: 0, result, timing: session.lastTiming }]);
     }
   },
   (midi) => {
-    synth?.noteOff(midi);
+    heldEarly.delete(midi);
+    engine.current?.noteOff(midi);
     editor.keyUp(midi);
   },
 );
 $('kbd').append(keyboard.el);
 
-// Start audio on the first touch anywhere (a song, a button, the stage), not
-// on the first note: building and starting the context takes a moment on iOS,
-// which delayed the first note. Safari allows it only in a user gesture, so a
-// key pressed as the very first touch still waits. Also covers rebuilding the
-// context after the screen was locked (audio() does that when it is stale).
-document.addEventListener('pointerdown', () => { audio(); }, { capture: true });
 
 const keysBtn = $<HTMLButtonElement>('keys');
 const picker = new RangePicker(
@@ -289,7 +242,9 @@ function frame(now: number): void {
   const dt = Math.min(0.1, (now - lastFrame) / 1000); // a stalled tab must not skip notes
   lastFrame = now;
   conductor.tick(dt);
+  if (heldEarly.size) countHeldEarly();
   if (session.position !== shownStep) render(); // a step was missed by timing
+  else if (conductor.over && $('done').hidden) render(); // the last note has run its length
   falling.draw(conductor.beat);
   raf = conductor.moving ? requestAnimationFrame(frame) : 0;
 }
@@ -385,10 +340,11 @@ function render(): void {
   handBtns.forEach((b) => b.setAttribute('aria-checked', String(b.dataset.hands === settings.hands)));
   listenBtn.setAttribute('aria-pressed', String(mode === 'listen'));
   calBtn.setAttribute('aria-pressed', String(mode === 'calibrate'));
-  $('meter').hidden = !mic?.running;
+  $('meter').hidden = !engine.micRunning;
 
-  $('done').hidden = !session.finished || session.steps.length === 0;
-  if (session.finished) {
+  // Done once the last note has run its length, not when its key is pressed.
+  $('done').hidden = !conductor.over || session.steps.length === 0;
+  if (conductor.over) {
     const m = session.mistakes, st = conductor.stats;
     let text = m === 0 && st.missed === 0 ? 'Done, no mistakes!'
       : `Done, ${m} mistake${m === 1 ? '' : 's'}${st.missed ? `, ${st.missed} missed` : ''}.`;
@@ -417,7 +373,7 @@ function onChunk(chunk: Float32Array): void {
   const d = driver;
   listener.push(samples, () => d.candidates(), (r) => {
     // The iPad hears its own speaker: ignore detections while the screen keyboard sounds.
-    if (synth?.isSounding()) return;
+    if (engine.current?.isSounding()) return;
     const moves = d.feed(r.onsets, listener!.time);
     if (DEBUG && (r.onsets.length || moves.length)) {
       console.debug(`t=${listener!.time.toFixed(2)} step=${session.position} onsets=${r.onsets.map((o) => `${o.midi}:${o.gain.toFixed(2)}`).join(',')} moves=${moves.map((m) => `${m.result}:${m.midi}`).join(',')}`);
@@ -426,29 +382,15 @@ function onChunk(chunk: Float32Array): void {
   });
 }
 
-/**
- * The microphone runs on its own AudioContext, not the synth's: in Safari,
- * starting capture on a context that is already playing can leave its output
- * buffered ~1 s ahead (WebKit bug 221334), so key presses would sound late.
- */
-let micCtx: AudioContext | null = null;
-
 async function ensureMic(): Promise<boolean> {
-  audio(); // the synth's context first: it must exist for key sounds
-  if (mic?.running) return true;
+  if (engine.micRunning) return true;
   try {
-    setAudioSession('play-and-record'); // before capture starts: "playback" refuses it
-    micCtx ??= new AudioContext();
-    if (micCtx.state !== 'running') await micCtx.resume();
-    const c = micCtx;
-    mic ??= new MicCapture(c, onChunk);
-    await mic.start();
-    resampler = new StreamResampler(c.sampleRate, SAMPLE_RATE);
+    const rate = await engine.startMic();
+    resampler = new StreamResampler(rate, SAMPLE_RATE);
     listener = new Listener(dict);
     showError(null);
     return true;
   } catch (e) {
-    setAudioSession('playback');
     const name = (e as DOMException).name;
     showError(name === 'NotAllowedError'
       ? 'Microphone permission was denied. Allow it in Settings › Safari › Microphone, then reload.'
@@ -458,7 +400,7 @@ async function ensureMic(): Promise<boolean> {
 }
 
 function releaseMicIfUnused(): void {
-  if (mode === 'idle' && !liveWorker) stopMic();
+  if (mode === 'idle' && !liveWorker) engine.stopMic();
 }
 
 async function setMode(m: Mode): Promise<void> {
@@ -579,8 +521,8 @@ soundSel.value = settings.sound;
 soundSel.addEventListener('change', () => {
   settings.sound = soundSel.value as SoundId;
   saveSettings(settings);
+  engine.setSound(settings.sound);
   const s = audio().synth;
-  s.setSound(settings.sound);
   // Let the new sound be heard: middle C for half a second.
   s.noteOn(60);
   window.setTimeout(() => s.noteOff(60), 500);
@@ -638,15 +580,7 @@ $('resetCal').addEventListener('click', () => {
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) return;
   void setMode('idle');
-  stopMic();
-  if (IOS) {
-    // iOS interrupts audio while hidden: both contexts are rebuilt on next use
-    // (see audioStale). Not on a Mac, where hiding is just another tab/window.
-    audioStale = true;
-    void micCtx?.close().catch(() => { /* already closed */ });
-    micCtx = null;
-    mic = null;
-  }
+  engine.stopMic(); // the audio context itself is kept and resumed when visible again
   editor.stopRecording(); // timing would be meaningless across the pause
   editor.flushSave();
 });
