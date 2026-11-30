@@ -1,0 +1,66 @@
+/**
+ * Microphone capture as raw PCM via an AudioWorklet (the AnalyserNode only
+ * gives snapshots, which would drop samples between animation frames).
+ * The worklet batches BATCH samples (21 ms at 48 kHz) per message.
+ */
+const BATCH = 1024;
+
+const WORKLET = `
+class Capture extends AudioWorkletProcessor {
+  constructor() { super(); this.buf = new Float32Array(${BATCH}); this.n = 0; }
+  process(inputs) {
+    const ch = inputs[0] && inputs[0][0];
+    if (ch) for (let i = 0; i < ch.length; i++) {
+      this.buf[this.n++] = ch[i];
+      if (this.n === ${BATCH}) { this.port.postMessage(this.buf, [this.buf.buffer]); this.buf = new Float32Array(${BATCH}); this.n = 0; }
+    }
+    return true;
+  }
+}
+registerProcessor('capture', Capture);
+`;
+
+export class MicCapture {
+  private stream: MediaStream | null = null;
+  private source: MediaStreamAudioSourceNode | null = null;
+  private node: AudioWorkletNode | null = null;
+  private sink: GainNode | null = null;
+  private static loaded = new WeakSet<AudioContext>();
+
+  constructor(private readonly ctx: AudioContext, private readonly onChunk: (samples: Float32Array) => void) {}
+
+  get running(): boolean { return this.stream !== null; }
+
+  /** Must be called from a user gesture on iOS. Throws if permission is denied. */
+  async start(): Promise<void> {
+    if (this.stream) return;
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error('Microphone needs HTTPS and a browser with getUserMedia.');
+    if (!MicCapture.loaded.has(this.ctx)) {
+      const url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }));
+      await this.ctx.audioWorklet.addModule(url);
+      URL.revokeObjectURL(url);
+      MicCapture.loaded.add(this.ctx);
+    }
+    // Voice processing (echo cancel, noise suppression, AGC) distorts piano
+    // tones and pumps the level: turn it off.
+    this.stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+    });
+    this.source = this.ctx.createMediaStreamSource(this.stream);
+    this.node = new AudioWorkletNode(this.ctx, 'capture', { numberOfInputs: 1, numberOfOutputs: 1 });
+    this.node.port.onmessage = (e: MessageEvent<Float32Array>) => this.onChunk(e.data);
+    // The worklet must be connected to run; route it to a silent gain so the
+    // microphone is never played back.
+    this.sink = this.ctx.createGain();
+    this.sink.gain.value = 0;
+    this.source.connect(this.node).connect(this.sink).connect(this.ctx.destination);
+  }
+
+  stop(): void {
+    this.source?.disconnect();
+    this.node?.disconnect();
+    this.sink?.disconnect();
+    this.stream?.getTracks().forEach((t) => t.stop());
+    this.stream = this.source = this.node = this.sink = null;
+  }
+}

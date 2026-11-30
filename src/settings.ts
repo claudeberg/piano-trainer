@@ -1,21 +1,29 @@
 // Per-device settings in localStorage. Storage can be unavailable (private
-// mode, embedded contexts), so every access is guarded and falls back to defaults.
+// mode, embedded frames), so every access is guarded and falls back.
+import type { Hand } from './music/score';
+
+export type HandChoice = 'L' | 'R' | 'LR';
 
 export interface Settings {
   songId: string;
+  hands: HandChoice;
   ignoreOctave: boolean;
 }
 
-const KEY = 'piano-trainer.settings.v1';
-const DEFAULTS: Settings = { songId: 'c-scale', ignoreOctave: false };
+const KEY = 'piano-trainer.settings.v2';
+const TEMPLATES_KEY = 'piano-trainer.templates.v1';
+const DEFAULTS: Settings = { songId: 'c-scale', hands: 'LR', ignoreOctave: false };
+
+export function handsOf(c: HandChoice): Set<Hand> {
+  return new Set(c === 'LR' ? ['L', 'R'] : [c]);
+}
 
 export function loadSettings(): Settings {
   try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return { ...DEFAULTS };
-    const p = JSON.parse(raw) as Partial<Settings>;
+    const p = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
     return {
       songId: typeof p.songId === 'string' ? p.songId : DEFAULTS.songId,
+      hands: p.hands === 'L' || p.hands === 'R' || p.hands === 'LR' ? p.hands : DEFAULTS.hands,
       ignoreOctave: typeof p.ignoreOctave === 'boolean' ? p.ignoreOctave : DEFAULTS.ignoreOctave,
     };
   } catch {
@@ -24,9 +32,22 @@ export function loadSettings(): Settings {
 }
 
 export function saveSettings(s: Settings): void {
+  try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* not persisted */ }
+}
+
+/** Calibrated note templates, or null for the defaults. */
+export function loadTemplates(): number[][] | null {
   try {
-    localStorage.setItem(KEY, JSON.stringify(s));
+    const v = JSON.parse(localStorage.getItem(TEMPLATES_KEY) ?? 'null');
+    return Array.isArray(v) && v.length === 88 ? v : null;
   } catch {
-    /* not persisted; harmless */
+    return null;
   }
+}
+
+export function saveTemplates(rows: number[][] | null): void {
+  try {
+    if (rows) localStorage.setItem(TEMPLATES_KEY, JSON.stringify(rows.map((r) => r.map((x) => +x.toPrecision(3)))));
+    else localStorage.removeItem(TEMPLATES_KEY);
+  } catch { /* not persisted */ }
 }

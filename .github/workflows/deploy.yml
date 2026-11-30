@@ -24,6 +24,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Real-piano test audio (Salamander samples, Liszt excerpt) and ffmpeg to decode it.
+      - run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+      - run: npm run fixtures
       - run: npm test
       - run: npm run build
       - uses: actions/configure-pages@v5

@@ -1,0 +1,233 @@
+import { N_BINS } from './spectrum';
+import { NoteDictionary, solveActivations } from './nmf';
+
+/**
+ * Score-informed note-onset detection.
+ *
+ * WHEN: spectral-flux onsets (broadband, short window; spectrum.ts).
+ * WHICH: NMF of the spectral GAIN D(t) = max(0, V(t) - V(t - LAG)) on the
+ * templates of a candidate set of notes plus a noise template. A note that
+ * is merely ringing only loses energy and contributes nothing to D; a note
+ * struck or re-struck adds its partials to D; the broadband hammer transient
+ * is absorbed by the noise template. This is the attack component of the
+ * attack/decay piano model (Cheng, Mauch, Benetos & Dixon, ISMIR 2016) on a
+ * score-informed dictionary (Benetos, Klapuri & Dixon 2012; Cheng, Hu & Saul
+ * 2008).
+ *
+ * gain(n) = activation of n in D divided by the frame's total magnitude.
+ * For every flux onset at frame i, each candidate's peak gain over frames
+ * i-1 .. i+WINDOW_AFTER is reported once that window has passed.
+ *
+ * Measured on rendered real-piano performances (Salamander Yamaha C5, all
+ * songs, both hands, ±25 ms timing, quiet and 10x noise; tests/listen.real):
+ *   peak gain of struck notes:  new p1 = 0.181, re-strikes p1 = 0.083
+ *   ringing notes at onsets:    p99 = 0.140
+ *   at 0.08: 99.9 % of strikes (99.4 % of re-strikes) found, 1.8 % of
+ *   ringing notes pass at an onset. The wait driver applies the thresholds.
+ *
+ * Fallback without a flux onset (flux finds only ~88 % of strikes at 10x
+ * noise): a local gain peak (frames -1..+2; on a plateau the earliest frame)
+ * of at least FALLBACK_GAIN. Ringing notes reach 0.22 per frame at p99.9
+ * (0.49 max); a re-struck D4 under 10x noise peaked at 0.26.
+ */
+export const LAG = 3;              // frames (70 ms)
+const WINDOW_AFTER = 5;            // frames (116 ms)
+/** Gains below this are not reported at all. */
+export const MIN_GAIN = 0.05;
+/** A note reported at one onset is not reported again for this many frames (139 ms). */
+const MIN_GAP_FRAMES = 6;
+export const FALLBACK_GAIN = 0.25;
+/** The flux peak is confirmed 2 frames late; the window starts 1 frame before it. */
+const ONSET_DELAY = 2;
+const PRE_FRAMES = 1;
+
+/** Spectra used for learning: 50..150 ms after the onset (strike fully inside the 93 ms window). */
+const LEARN_FROM = 0.05;
+const LEARN_TO = 0.15;
+const HISTORY_S = 0.5;
+
+/**
+ * Flux onset: local maximum (+/- 2 frames) above median + FLUX_K x MAD of the
+ * previous FLUX_HISTORY frames (robust to steady noise, which raises the
+ * median but not the spread). MAD floored at FLUX_MAD_FLOOR. Measured: 97 %
+ * of strike groups found in a quiet room, 88 % with noise 10x higher.
+ */
+const FLUX_HISTORY = 20;
+/** Onsets can be found once this much history exists (so the start is not blind for 0.5 s). */
+const FLUX_MIN_HISTORY = 5;
+const FLUX_K = 5;
+const FLUX_MAD_FLOOR = 2;
+
+/**
+ * Frames below GATE_OVER_FLOOR x the quietest frame seen (room noise) are not
+ * judged. 1.5 (+3.5 dB of total spectral magnitude): at 10x test noise a soft
+ * single note adds less than the 12 dB first used and was ignored; noise-only
+ * input must still produce no onsets (tests/listen.real.test.ts).
+ */
+const GATE_OVER_FLOOR = 1.5;
+const FLOOR_RISE = 1.0005; // per frame: ~+2 dB per 10 s, so a noisier room is learned
+
+export interface NoteOnset {
+  midi: number;
+  /** Time of the flux onset, seconds (analysis-window centre). */
+  t: number;
+  /** Peak gain share around the onset (note's gain / frame's total magnitude). */
+  gain: number;
+}
+
+export interface FrameResult {
+  onsets: NoteOnset[];
+  total: number;
+  loud: boolean;
+}
+
+interface OnsetWindow { frame: number; t: number; end: number; best: Map<number, number> }
+
+export class NoteDetector {
+  private spectra: Float32Array[] = [];
+  private hGain = new Map<number, number>();
+  private noiseGain = 0;
+  private flux: number[] = [];
+  private times: number[] = [];
+  /** Gains of the last ONSET_DELAY + PRE_FRAMES frames, to seed windows opened late. */
+  private recentGains: Map<number, number>[] = [];
+  private windows: OnsetWindow[] = [];
+  private lastReported = new Map<number, number>();
+  private frame = 0;
+  private floor = Infinity;
+  /** Recent spectra with their times, for learning templates after a confirmed strike. */
+  private history: { t: number; spec: Float32Array }[] = [];
+
+  constructor(readonly dict: NoteDictionary = new NoteDictionary()) {}
+
+  reset(): void {
+    this.spectra = []; this.hGain.clear(); this.noiseGain = 0; this.flux = []; this.times = [];
+    this.recentGains = []; this.windows = []; this.lastReported.clear(); this.frame = 0; this.floor = Infinity;
+    this.history = [];
+  }
+
+  /**
+   * Score-informed dictionary learning (after Ewert, Wang, Müller & Sandler,
+   * ISMIR 2016): the score says `notes` were struck at time t, so their
+   * contribution to the spectra LEARN_FROM..LEARN_TO s after t is estimated
+   * with NMF (Wiener-style split: V * w_n h_n / W h) and each template moves
+   * towards it. This adapts the default (Salamander) templates to the user's
+   * piano and microphone.
+   * @param others  other notes that may be sounding (explain their energy away)
+   * @param rate    0..1, weight of the new observation
+   */
+  learn(notes: readonly number[], t: number, others: readonly number[], rate: number): void {
+    const frames = this.history.filter((h) => h.t >= t + LEARN_FROM && h.t <= t + LEARN_TO);
+    if (!frames.length) return;
+    const cols = [...new Set([...notes, ...others])].filter((m) => this.dict.has(m)).sort((a, b) => a - b);
+    const W = [...cols.map((m) => this.dict.get(m)), this.dict.noise];
+    const acc = new Map<number, Float32Array>(notes.map((m) => [m, new Float32Array(N_BINS)]));
+    const L = new Float64Array(N_BINS);
+    for (const { spec } of frames) {
+      let total = 0;
+      for (const v of spec) total += v;
+      const h = new Float64Array(W.length).fill(Math.max(total, 1e-9) / W.length);
+      solveActivations(spec, W, h);
+      L.fill(1e-12);
+      W.forEach((w, k) => { for (let b = 0; b < N_BINS; b++) L[b] += w[b] * h[k]; });
+      for (const m of notes) {
+        const k = cols.indexOf(m);
+        if (k < 0) continue;
+        const a = acc.get(m)!;
+        for (let b = 0; b < N_BINS; b++) a[b] += (spec[b] * W[k][b] * h[k]) / L[b];
+      }
+    }
+    for (const [m, a] of acc) if (a.some((x) => x > 0)) this.dict.adapt(m, a, rate);
+  }
+
+  /**
+   * @param spec       log-frequency magnitude spectrum of the frame
+   * @param flux       spectral flux of the frame (SpectralFlux.next)
+   * @param t          frame time, seconds
+   * @param candidates notes to model in this frame
+   */
+  process(spec: Float32Array, flux: number, t: number, candidates: readonly number[]): FrameResult {
+    let total = 0;
+    for (let b = 0; b < N_BINS; b++) total += spec[b];
+    this.floor = Math.min(this.floor * FLOOR_RISE, total);
+    this.history.push({ t, spec: Float32Array.from(spec) });
+    while (this.history.length && t - this.history[0].t > HISTORY_S) this.history.shift();
+    const loud = total > GATE_OVER_FLOOR * this.floor;
+
+    const gains = this.gainNmf(spec, total, candidates);
+
+    // Flux onset, confirmed ONSET_DELAY frames late (needs the next frames to be a local max).
+    this.flux.push(flux);
+    this.times.push(t);
+    if (this.flux.length > FLUX_HISTORY + ONSET_DELAY + 1) { this.flux.shift(); this.times.shift(); }
+    const i = this.flux.length - 1 - ONSET_DELAY;
+    if (i >= FLUX_MIN_HISTORY && loud) {
+      const f = this.flux;
+      const w = f.slice(Math.max(0, i - FLUX_HISTORY), i).sort((a, b) => a - b);
+      const med = w[w.length >> 1];
+      const mad = w.map((x) => Math.abs(x - med)).sort((a, b) => a - b)[w.length >> 1];
+      if (f[i] >= f[i - 1] && f[i] >= f[i - 2] && f[i] > f[i + 1] && f[i] > f[i + 2] &&
+          f[i] > med + FLUX_K * Math.max(mad, FLUX_MAD_FLOOR)) {
+        const onsetFrame = this.frame - ONSET_DELAY;
+        const best = new Map<number, number>();
+        for (const g of this.recentGains) for (const [m, v] of g) best.set(m, Math.max(best.get(m) ?? 0, v));
+        this.windows.push({ frame: onsetFrame, t: this.times[i], end: onsetFrame + WINDOW_AFTER, best });
+      }
+    }
+
+    for (const win of this.windows) for (const [m, v] of gains) win.best.set(m, Math.max(win.best.get(m) ?? 0, v));
+
+    const onsets: NoteOnset[] = [];
+    // Fallback: gain peak of a single note at frame - 2 without a flux onset.
+    if (this.recentGains.length === ONSET_DELAY + PRE_FRAMES && loud) {
+      // recentGains holds frames -3, -2, -1; candidate peak at -2, neighbours -3, -1 and this frame.
+      const [g0, g1, g2] = this.recentGains;
+      for (const [m, v] of g1) {
+        if (v < FALLBACK_GAIN || v <= (g0.get(m) ?? 0) || v < (g2.get(m) ?? 0) || v < (gains.get(m) ?? 0)) continue;
+        const f = this.frame - 2;
+        if (f - (this.lastReported.get(m) ?? -Infinity) < MIN_GAP_FRAMES) continue;
+        if (this.windows.some((w) => Math.abs(w.frame - f) <= WINDOW_AFTER)) continue; // a flux window will report it
+        onsets.push({ midi: m, t: this.times[this.times.length - 3] ?? t, gain: v });
+        this.lastReported.set(m, f);
+      }
+    }
+    for (const win of this.windows) {
+      if (this.frame < win.end) continue;
+      for (const [m, g] of win.best) {
+        if (g < MIN_GAIN) continue;
+        if (win.frame - (this.lastReported.get(m) ?? -Infinity) < MIN_GAP_FRAMES) continue;
+        onsets.push({ midi: m, t: win.t, gain: g });
+        this.lastReported.set(m, win.frame);
+      }
+    }
+    this.windows = this.windows.filter((w) => this.frame < w.end);
+    this.recentGains.push(gains);
+    if (this.recentGains.length > ONSET_DELAY + PRE_FRAMES) this.recentGains.shift();
+    this.frame++;
+    return { onsets: onsets.sort((a, b) => a.t - b.t || a.midi - b.midi), total, loud };
+  }
+
+  /** NMF of the spectral gain over LAG frames; returns each candidate's gain share of the frame. */
+  private gainNmf(spec: Float32Array, total: number, candidates: readonly number[]): Map<number, number> {
+    this.spectra.push(Float32Array.from(spec));
+    if (this.spectra.length > LAG + 1) this.spectra.shift();
+    const gains = new Map<number, number>();
+    if (this.spectra.length < LAG + 1 || total <= 0) return gains;
+
+    const old = this.spectra[0];
+    const D = new Float32Array(N_BINS);
+    let dTotal = 0;
+    for (let b = 0; b < N_BINS; b++) { D[b] = Math.max(0, spec[b] - old[b]); dTotal += D[b]; }
+    const notes = [...new Set(candidates)].filter((m) => this.dict.has(m)).sort((a, b) => a - b);
+    const W = [...notes.map((m) => this.dict.get(m)), this.dict.noise];
+    const h = new Float64Array(W.length);
+    const init = Math.max(dTotal, 1e-9) / W.length;
+    notes.forEach((m, i) => (h[i] = Math.max(this.hGain.get(m) ?? init, init * 1e-3)));
+    h[notes.length] = Math.max(this.noiseGain, init * 1e-3);
+    solveActivations(D, W, h);
+    this.hGain = new Map(notes.map((m, i) => [m, h[i]]));
+    this.noiseGain = h[notes.length];
+    notes.forEach((m, i) => gains.set(m, h[i] / total));
+    return gains;
+  }
+}
