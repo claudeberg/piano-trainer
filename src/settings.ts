@@ -35,7 +35,7 @@ export interface KeyRange { fit: boolean; low: number; high: number }
 const KEY = 'piano-trainer.settings.v2';
 const TEMPLATES_KEY = 'piano-trainer.templates.v1';
 const DEFAULTS: Settings = {
-  songId: 'c-scale', hands: 'LR', ignoreOctave: false, recSource: 'keys', listener: 'builtin', sound: DEFAULT_SOUND,
+  songId: 'free', hands: 'LR', ignoreOctave: false, recSource: 'keys', listener: 'builtin', sound: DEFAULT_SOUND,
   timing: { ...DEFAULT_TIMING }, timingMarks: false,
   keys: { fit: true, low: 48, high: 83 }, // C3..B5 when first switched off "fit"
 };

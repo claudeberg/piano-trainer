@@ -14,16 +14,16 @@
   <body>
     <header class="bar practice">
       <select id="song" aria-label="Song"></select>
-      <button id="edit" type="button" class="icon" title="Edit this song (built-in songs are copied first)" aria-label="Edit song">✎</button>
+      <button id="edit" type="button" class="icon song-only" title="Edit this song (built-in songs are copied first)" aria-label="Edit song">✎</button>
       <button id="newSong" type="button" class="icon" title="New empty song" aria-label="New song">＋</button>
-      <div class="seg" role="radiogroup" aria-label="Hands">
+      <div class="seg song-only" role="radiogroup" aria-label="Hands">
         <button type="button" data-hands="L" role="radio">Left</button>
         <button type="button" data-hands="R" role="radio">Right</button>
         <button type="button" data-hands="LR" role="radio">Both</button>
       </div>
-      <button id="restart" type="button">Restart</button>
-      <label class="toggle"><input id="octave" type="checkbox" /> Any octave</label>
-      <button id="timingBtn" type="button" aria-pressed="false">Timing</button>
+      <button id="restart" type="button" class="song-only">Restart</button>
+      <label class="toggle song-only"><input id="octave" type="checkbox" /> Any octave</label>
+      <button id="timingBtn" type="button" aria-pressed="false" class="song-only">Timing</button>
       <button id="keys" type="button" aria-pressed="false">Keys</button>
       <select id="sound" aria-label="Sound"></select>
       <button id="listen" type="button" aria-pressed="false" class="push-right">🎤 Listen</button>
@@ -31,7 +31,7 @@
         <option value="builtin">Built-in listener</option>
         <option value="neural">Neural listener (54 MB)</option>
       </select>
-      <button id="calibrate" type="button" aria-pressed="false">Calibrate</button>
+      <button id="calibrate" type="button" aria-pressed="false" class="song-only">Calibrate</button>
       <button id="record" type="button" title="Record what you play into a new song">● Record</button>
       <div class="seg" role="radiogroup" aria-label="Record from">
         <button type="button" data-rec="keys" role="radio" title="Record the on-screen keyboard">Screen</button>
@@ -91,9 +91,9 @@
     </section>
 
     <section class="status practice">
-      <span id="progress"></span>
-      <span id="mistakes"></span>
-      <span id="missed" hidden></span>
+      <span id="progress" class="song-only"></span>
+      <span id="mistakes" class="song-only"></span>
+      <span id="missed" class="song-only" hidden></span>
       <span id="mode" class="mode"></span>
       <div id="meter" class="meter" hidden aria-hidden="true"><div id="level" class="level"></div></div>
       <span id="outside" class="outside" hidden></span>
@@ -106,7 +106,7 @@
     <p id="error" class="error" hidden></p>
 
     <main id="stage" class="stage">
-      <div id="done" class="done practice" hidden>
+      <div id="done" class="done practice song-only" hidden>
         <p id="doneText"></p>
         <button id="again" type="button">Play again</button>
       </div>

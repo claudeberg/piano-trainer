@@ -10,6 +10,11 @@ microphone. Record what you play, on screen or on a real piano, into songs you c
 
 ## Use
 
+- **Free play** (first in the song list, and the default): no song, just
+  play. Each note rises up from its key while held and floats away, its
+  length the time it was held: blue from the screen keys, green from the
+  piano when **🎤 Listen** is on. The keys show C3–B4 unless **Keys** sets
+  a range.
 - **Song** and **Left / Right / Both** choose what to practise.
 - **🎤 Listen** listens to a real piano (allow the microphone). Next to it,
   choose the listener: **Built-in** (default) or **Neural** (a 54 MB model,

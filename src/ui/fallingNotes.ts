@@ -1,6 +1,6 @@
 import { pitchClassName } from '../music/notes';
 import type { NoteEvent } from '../music/score';
-import { keyLayout, type KeyRect } from './layout';
+import { KeyCanvas } from './keyCanvas';
 import { roundRect } from './canvas';
 
 /**
@@ -17,10 +17,7 @@ const COLOURS = {
 const VISIBLE_BARS = 2;
 const MIN_BAR_PX = 8;
 
-export class FallingNotes {
-  readonly el: HTMLCanvasElement;
-  private ctx: CanvasRenderingContext2D;
-  private keys: KeyRect[] = [];
+export class FallingNotes extends KeyCanvas {
   private events: NoteEvent[] = [];
   private barStarts: number[] = [];
   private beatsPerBar = 4;
@@ -30,22 +27,13 @@ export class FallingNotes {
   private played = new Set<number>();
 
   constructor() {
-    this.el = document.createElement('canvas');
-    this.el.className = 'falling';
-    this.ctx = this.el.getContext('2d')!;
-    new ResizeObserver(() => this.resize()).observe(this.el);
+    super('falling');
   }
 
   setSong(events: readonly NoteEvent[], barStarts: readonly number[], beatsPerBar: number): void {
     this.events = [...events];
     this.barStarts = [...barStarts];
     this.beatsPerBar = beatsPerBar;
-  }
-
-  /** Keys shown below. */
-  setRange(low: number, high: number): void {
-    this.keys = keyLayout(low, high);
-    this.draw(this.beat);
   }
 
   /** Current step (its events and start beat; Infinity when finished) and which of its notes were played. */
@@ -55,11 +43,7 @@ export class FallingNotes {
     this.stepStart = startBeat;
   }
 
-  private resize(): void {
-    const dpr = window.devicePixelRatio || 1;
-    this.el.width = Math.round(this.el.clientWidth * dpr);
-    this.el.height = Math.round(this.el.clientHeight * dpr);
-    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  protected redraw(): void {
     this.draw(this.beat);
   }
 

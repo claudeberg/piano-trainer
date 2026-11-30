@@ -119,3 +119,9 @@ export const SONGS: Song[] = SONG_SOURCES.map((s) => {
     bpm: s.bpm ?? DEFAULT_BPM,
   };
 });
+
+/**
+ * Free play: no notes to follow. Shown first in the song list and the
+ * default; what is played rises up the screen (ui/risingNotes.ts).
+ */
+export const FREE_PLAY: Song = { id: 'free', title: 'Free play', events: [], barStarts: [], beatsPerBar: 4, bpm: DEFAULT_BPM };

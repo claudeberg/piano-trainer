@@ -1,5 +1,5 @@
 import './style.css';
-import { SONGS, DEFAULT_BPM, type Song } from './music/songs';
+import { SONGS, FREE_PLAY, DEFAULT_BPM, type Song } from './music/songs';
 import { buildSteps, type Hand } from './music/score';
 import {
   loadUserSongs, saveUserSongs, toSong, copyOf, newSongId,
@@ -8,6 +8,7 @@ import {
 import { PracticeSession } from './practice';
 import { Keyboard } from './ui/keyboard';
 import { FallingNotes } from './ui/fallingNotes';
+import { RisingNotes } from './ui/risingNotes';
 import { bindPointers } from './ui/pointers';
 import { rangeFor } from './ui/layout';
 import { RangePicker } from './ui/rangePicker';
@@ -82,12 +83,14 @@ let liveSent = 0;
 // ---- songs: built-in plus the user's own ----
 let userSongs = loadUserSongs();
 const findSong = (id: string): Song | undefined => {
+  if (id === FREE_PLAY.id) return FREE_PLAY;
   const u = userSongs.find((x) => x.id === id);
   return u ? toSong(u) : SONGS.find((x) => x.id === id);
 };
+const isFree = () => song.id === FREE_PLAY.id;
 
 function fillSongList(): void {
-  songSel.replaceChildren();
+  songSel.replaceChildren(new Option(FREE_PLAY.title, FREE_PLAY.id));
   const group = (label: string, list: { id: string; title: string }[]) => {
     if (!list.length) return;
     const g = document.createElement('optgroup');
@@ -120,6 +123,8 @@ let driver: WaitDriver | CalibrationDriver | null = null;
 
 const falling = new FallingNotes();
 $('stage').prepend(falling.el);
+const rising = new RisingNotes();
+$('stage').prepend(rising.el);
 let conductor: Conductor;
 
 // Drag the falling notes to move through the song (like scrolling the editor):
@@ -206,6 +211,7 @@ const keyboard = new Keyboard(
     if (midi === PREVIEW_MIDI) clearTimeout(previewEnd); // the key now owns the note: don't cut it off
     audio().synth.noteOn(midi);
     if (editor.active) editor.keyDown(midi);
+    else if (isFree()) rising.noteOn(midi, 'keys');
     else {
       const result = session.play(midi);
       if (result === 'ignored') heldEarly.add(midi);
@@ -216,6 +222,7 @@ const keyboard = new Keyboard(
     heldEarly.delete(midi);
     engine.current?.noteOff(midi);
     editor.keyUp(midi);
+    rising.noteOff(midi, 'keys');
   },
   (midi, semitones) => engine.current?.bend(midi, semitones),
 );
@@ -243,7 +250,7 @@ const timingPanel = new TimingPanel(
   () => { timingPanel.hide(); timingBtn.setAttribute('aria-pressed', 'false'); },
 );
 $('kbd').before(timingPanel.el);
-timingPanel.el.classList.add('practice');
+timingPanel.el.classList.add('practice', 'song-only'); // timing rules judge a song
 
 // ---- song clock: one animation loop advances the conductor and redraws the notes ----
 let raf = 0;
@@ -270,7 +277,10 @@ function onMissed(midis: number[]): void {
 }
 
 function loadSong(s: Song): void {
+  const wasFree = isFree();
   song = s;
+  document.body.classList.toggle('free', isFree());
+  if (!isFree()) rising.clear();
   songSel.value = s.id;
   const hands = handsOf(settings.hands);
   session = new PracticeSession(buildSteps(s.events, hands), { ignoreOctave: settings.ignoreOctave });
@@ -280,6 +290,8 @@ function loadSong(s: Song): void {
   falling.setSong(s.events.filter((e) => hands.has(e.hand)), s.barStarts, s.beatsPerBar);
   makeDriver();
   applyRange();
+  // Listening follows the song in free play and judges it otherwise: switch over.
+  if (mode !== 'idle' && wasFree !== isFree()) void setMode(mode);
 }
 
 /** Range that fits the whole song (both hands, so switching hands keeps the keyboard still). */
@@ -296,11 +308,12 @@ function applyRange(): void {
   const events = song.events.filter((e) => hands.has(e.hand));
   keyboard.setRange(lo, hi);
   falling.setRange(lo, hi);
+  rising.setRange(lo, hi);
   // Notes outside the shown keys cannot be seen or tapped: say so.
   const notes = events.map((e) => e.midi);
   const min = Math.min(...notes), max = Math.max(...notes);
   const outside = $('outside');
-  outside.hidden = min >= lo && max <= hi;
+  outside.hidden = !notes.length || (min >= lo && max <= hi);
   outside.textContent = `Song uses ${midiToName(min)}–${midiToName(max)}: some notes are outside the keys`;
   render();
 }
@@ -309,6 +322,7 @@ function makeDriver(): void {
   listener?.detector.reset();
   // The neural listener does not use the templates, so it neither adapts them nor needs the NMF rules.
   if (mode === 'listen') driver = useNeural() ? new WaitDriver(session, undefined, true) : new WaitDriver(session, learn);
+  else if (isFree()) driver = null; // nothing to judge: free play listens through startListening
   else if (mode === 'calibrate') driver = new CalibrationDriver(session, learn);
   else driver = null;
 }
@@ -467,16 +481,36 @@ function releaseMicIfUnused(): void {
 }
 
 async function setMode(m: Mode): Promise<void> {
+  if (isFree() && m === 'calibrate') m = 'idle'; // calibration plays through a song
+  endFreeListening();
   if (m !== 'idle' && !(await ensureMic())) m = 'idle';
   if (m === 'listen' && useNeural() && !(await ensureNeural())) m = 'idle';
+  // Free play: the piano is transcribed live (notes with their lengths), as when recording.
+  if (m === 'listen' && isFree() && !(await startListening(onFreeEvent))) m = 'idle';
   mode = m;
-  if (m === 'listen' && useNeural()) neural.start(micRate);
+  if (m === 'listen' && useNeural() && !isFree()) neural.start(micRate);
   else if (!liveSink) neural.stop();
   conductor.lenient = m === 'calibrate';
   if (m === 'calibrate') { session.restart(); conductor.restart(); }
   makeDriver();
   releaseMicIfUnused();
   render();
+}
+
+/** A note heard from the piano in free play. */
+function onFreeEvent(e: LiveEvent, ms: number): void {
+  if (e.type === 'off') { rising.noteOff(e.midi, 'mic', ms); return; }
+  // The iPad hears its own speaker: a note heard while the screen keys sound is that.
+  if (engine.current?.isSounding()) return;
+  rising.noteOn(e.midi, 'mic', ms);
+  keyboard.flash(e.midi, 'heard');
+}
+
+/** Stop free play's listening, if on; notes still held end now. */
+function endFreeListening(): void {
+  if (liveSink !== onFreeEvent) return;
+  stopListening();
+  rising.releaseAll('mic');
 }
 
 // ---- recording: live in the editor, from the screen keys and the piano ----
@@ -543,7 +577,7 @@ const editor = new EditorPanel({
     userSongs = userSongs.filter((x) => x.id !== u.id);
     persistSongs();
     document.body.classList.remove('editing');
-    selectSong(SONGS[0].id);
+    selectSong(FREE_PLAY.id);
   },
   closed: (u) => {
     document.body.classList.remove('editing');
@@ -669,4 +703,4 @@ document.addEventListener('visibilitychange', () => {
   editor.flushSave();
 });
 
-selectSong(findSong(settings.songId) ? settings.songId : SONGS[0].id);
+selectSong(findSong(settings.songId) ? settings.songId : FREE_PLAY.id);
