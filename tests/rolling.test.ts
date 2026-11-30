@@ -59,6 +59,14 @@ describe('long notes', () => {
   });
 });
 
+describe('catch-up off', () => {
+  it('stays at tempo however far behind (allowance = Infinity)', () => {
+    let b = 0;
+    for (let i = 0; i < 60; i++) b = rollTowards(b, 8, BPS, DT, Infinity);
+    expect(b).toBeCloseTo(BPS, 9); // one second of tempo, no speed-up
+  });
+});
+
 describe('lead-in', () => {
   it('rolls a 4-beat lead-in at plain tempo when allowed', () => {
     let b = -4;
