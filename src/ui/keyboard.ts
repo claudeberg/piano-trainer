@@ -1,3 +1,4 @@
+import { bindPointers } from './pointers';
 import { midiToName, pitchClassName } from '../music/notes';
 import type { Hand } from '../music/score';
 import { keyLayout, BLACK_H } from './layout';
@@ -30,24 +31,23 @@ export class Keyboard {
   ) {
     this.el = document.createElement('div');
     this.el.className = 'keyboard';
-    this.el.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      // Capture on the keyboard so the finger keeps reporting while it slides between keys.
-      this.el.setPointerCapture(e.pointerId);
-      this.fingers.set(e.pointerId, null);
-      this.moveFinger(e.pointerId, this.keyAt(e.clientX, e.clientY));
+    // A finger keeps reporting while it slides between keys (see bindPointers).
+    bindPointers(this.el, {
+      down: (e) => {
+        e.preventDefault();
+        this.fingers.set(e.pointerId, null);
+        this.moveFinger(e.pointerId, this.keyAt(e.clientX, e.clientY));
+      },
+      move: (e) => {
+        if (!this.fingers.has(e.pointerId)) return; // mouse hovering without a button
+        this.moveFinger(e.pointerId, this.keyAt(e.clientX, e.clientY));
+      },
+      up: (e) => {
+        if (!this.fingers.has(e.pointerId)) return;
+        this.moveFinger(e.pointerId, null);
+        this.fingers.delete(e.pointerId);
+      },
     });
-    this.el.addEventListener('pointermove', (e) => {
-      if (!this.fingers.has(e.pointerId)) return; // mouse hovering without a button
-      this.moveFinger(e.pointerId, this.keyAt(e.clientX, e.clientY));
-    });
-    const up = (e: PointerEvent) => {
-      if (!this.fingers.has(e.pointerId)) return;
-      this.moveFinger(e.pointerId, null);
-      this.fingers.delete(e.pointerId);
-    };
-    this.el.addEventListener('pointerup', up);
-    this.el.addEventListener('pointercancel', up);
   }
 
   /** MIDI note of the key under a screen point, if any. */

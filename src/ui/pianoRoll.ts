@@ -1,3 +1,4 @@
+import { bindPointers, type PointerLike } from './pointers';
 import { pitchClassName } from '../music/notes';
 import { snap, type SongEditor } from '../music/songEditor';
 import type { EditNote } from '../music/userSongs';
@@ -83,10 +84,7 @@ export class PianoRoll {
     this.el.tabIndex = 0;
     this.ctx = this.el.getContext('2d')!;
     new ResizeObserver(() => this.resize()).observe(this.el);
-    this.el.addEventListener('pointerdown', (e) => this.down(e));
-    this.el.addEventListener('pointermove', (e) => this.move(e));
-    this.el.addEventListener('pointerup', (e) => this.up(e, false));
-    this.el.addEventListener('pointercancel', (e) => this.up(e, true));
+    bindPointers(this.el, { down: (e) => this.down(e), move: (e) => this.move(e), up: (e, c) => this.up(e, c) });
     this.el.addEventListener('wheel', (e) => this.wheel(e), { passive: false });
   }
 
@@ -149,16 +147,15 @@ export class PianoRoll {
 
   private isBlack(midi: number): boolean { return this.keys.find((k) => k.midi === midi)?.black ?? false; }
 
-  private local(e: PointerEvent | WheelEvent): { x: number; y: number } {
+  private local(e: { clientX: number; clientY: number }): { x: number; y: number } {
     const r = this.el.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   }
 
   // ---- input ----
-  private down(e: PointerEvent): void {
+  private down(e: PointerLike): void {
     e.preventDefault();
     this.el.focus({ preventScroll: true });
-    this.el.setPointerCapture(e.pointerId);
     const p = this.local(e);
     this.pointers.set(e.pointerId, p);
 
@@ -199,7 +196,7 @@ export class PianoRoll {
     this.gesture = { kind: 'pending', x0: p.x, y0: p.y, timer, add, mouse: e.pointerType === 'mouse' };
   }
 
-  private move(e: PointerEvent): void {
+  private move(e: PointerLike): void {
     if (!this.pointers.has(e.pointerId)) return;
     const p = this.local(e);
     this.pointers.set(e.pointerId, p);
@@ -257,7 +254,7 @@ export class PianoRoll {
     }
   }
 
-  private up(e: PointerEvent, cancelled: boolean): void {
+  private up(e: PointerLike, cancelled: boolean): void {
     if (!this.pointers.delete(e.pointerId)) return;
     const g = this.gesture;
     if (g?.kind === 'pinch') {
