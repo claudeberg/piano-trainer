@@ -162,6 +162,50 @@ body:not(.editing) .roll { display: none; }
   font-size: 28px;
 }
 
+/* --- notes and keys, with the wheel-and-pedal panel to their left --- */
+.play { flex: 1; display: flex; min-height: 0; }
+.playcol { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.pedals {
+  flex: 0 0 76px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 0 calc(8px + env(safe-area-inset-bottom)) 8px;
+}
+.pedals[hidden] { display: none; }
+.wheel {
+  position: relative;
+  flex: 1;
+  min-height: 120px;
+  border-radius: 12px;
+  background: linear-gradient(#262a35, #1b1e26 50%, #262a35);
+  border: 1px solid #3a4050;
+  touch-action: none;
+  overflow: hidden;
+}
+.wheel::before { /* centre line */
+  content: ''; position: absolute; left: 6px; right: 6px; top: 50%; border-top: 1px solid #ffffff26;
+}
+.wheel-thumb {
+  position: absolute; left: 4px; right: 4px; top: calc(50% - 22px); height: 44px;
+  border-radius: 9px; background: #4a5163; box-shadow: inset 0 1px #ffffff30;
+}
+.wheel-thumb.spring { transition: transform 120ms ease-out; }
+.pedal {
+  flex: 0 0 clamp(110px, 24vh, 220px);
+  display: flex; align-items: flex-end; justify-content: center;
+  padding-bottom: 10px;
+  border-radius: 12px;
+  background: #2a2f3b;
+  border: 1px solid #3a4050;
+  font-size: 13px; color: var(--muted);
+  touch-action: none;
+}
+.pedal[aria-pressed='true'] { background: var(--right); color: #fff; }
+.pedal-mode { flex-direction: column; font-size: 12px; }
+.pedal-mode button { padding: 4px 0; font-size: 12px; }
+.pedal-mode button + button { border-left: none; border-top: 1px solid #3a4050; }
+
 /* --- keyboard --- */
 .kbd-wrap {
   height: clamp(160px, 34vh, 320px);

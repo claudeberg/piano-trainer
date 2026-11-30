@@ -9,6 +9,8 @@ import { PracticeSession } from './practice';
 import { Keyboard } from './ui/keyboard';
 import { FallingNotes } from './ui/fallingNotes';
 import { RisingNotes } from './ui/risingNotes';
+import { PedalPanel } from './ui/pedalPanel';
+import { SustainPedal } from './audio/sustain';
 import { bindPointers } from './ui/pointers';
 import { rangeFor } from './ui/layout';
 import { RangePicker } from './ui/rangePicker';
@@ -206,9 +208,16 @@ function countHeldEarly(): void {
 let previewEnd = 0;
 const PREVIEW_MIDI = 60;
 
+/** The pedal decides when a released screen key's note ends. */
+const pedal = new SustainPedal(settings.pedalMode, (midi) => {
+  engine.current?.noteOff(midi);
+  rising.noteOff(midi, 'keys');
+});
+
 const keyboard = new Keyboard(
   (midi) => {
     if (midi === PREVIEW_MIDI) clearTimeout(previewEnd); // the key now owns the note: don't cut it off
+    pedal.keyDown(midi);
     audio().synth.noteOn(midi);
     if (editor.active) editor.keyDown(midi);
     else if (isFree()) rising.noteOn(midi, 'keys');
@@ -220,13 +229,34 @@ const keyboard = new Keyboard(
   },
   (midi) => {
     heldEarly.delete(midi);
-    engine.current?.noteOff(midi);
-    editor.keyUp(midi);
-    rising.noteOff(midi, 'keys');
+    editor.keyUp(midi); // recordings keep the key's length, not the pedal's
+    if (pedal.sustaining) {
+      // Rings on until the pedal ends it or it dies away (seconds -> ms; Infinity for organ-like sounds).
+      rising.keyUp(midi, 'keys', performance.now() + (engine.current?.ringsFor(midi) ?? 0) * 1000);
+    }
+    pedal.keyUp(midi);
   },
   (midi, semitones) => engine.current?.bend(midi, semitones),
 );
 $('kbd').append(keyboard.el);
+
+const pedalBtn = $<HTMLButtonElement>('pedalBtn');
+const pedalPanel = new PedalPanel({
+  wheel: (semitones) => engine.current?.setWheel(semitones),
+  pedal: (down) => pedal.press(down),
+  mode: (m) => { settings.pedalMode = m; saveSettings(settings); pedal.setMode(m); },
+}, settings.pedalMode);
+$('play').prepend(pedalPanel.el);
+function showPedalPanel(): void {
+  pedalPanel.el.hidden = !settings.pedalPanel;
+  pedalBtn.setAttribute('aria-pressed', String(settings.pedalPanel));
+}
+pedalBtn.addEventListener('click', () => {
+  settings.pedalPanel = !settings.pedalPanel;
+  saveSettings(settings);
+  showPedalPanel();
+});
+showPedalPanel();
 
 
 const keysBtn = $<HTMLButtonElement>('keys');

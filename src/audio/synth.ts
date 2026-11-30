@@ -151,6 +151,10 @@ interface Voice {
   release: number;
   /** Recorded piano: playback rate of the unbent note (pitch bend scales it). */
   rate?: number;
+  /** The note's own bend (semitones), from sliding on its key; the wheel adds to it. */
+  bend: number;
+  /** Context time after which the note is inaudible if not released (Infinity: sounds until released). */
+  until: number;
 }
 /** Time constant of pitch-bend changes: follows the finger without zipper noise (s). */
 const BEND_TAU_S = 0.01;
@@ -162,6 +166,8 @@ export class Synth {
   private quietAt = 0;
   private sound: SoundDef = SOUNDS[DEFAULT_SOUND];
   private wave!: PeriodicWave;
+  /** Pitch-wheel bend (semitones) applied to every note on top of its own. */
+  private wheel = 0;
 
   constructor(private readonly ctx: AudioContext) {
     this.out = ctx.createGain();
@@ -235,10 +241,11 @@ export class Synth {
       lfo.start(t);
       osc.addEventListener('ended', () => lfo.stop());
     }
+    osc.detune.value = this.wheel * 100;
     osc.start(t);
     osc.stop(t + len);
 
-    this.voices.set(midi, { gain, osc, sustaining: snd.sustain > 0, release: snd.releaseTauS });
+    this.voices.set(midi, { gain, osc, sustaining: snd.sustain > 0, release: snd.releaseTauS, bend: 0, until: snd.sustain > 0 ? Infinity : t + len });
     if (snd.sustain === 0) this.quietAt = Math.max(this.quietAt, t + len); // sustaining: counted while held, then from release
   }
 
@@ -247,22 +254,41 @@ export class Synth {
     const s = nearestSample(midi);
     const src = this.ctx.createBufferSource();
     src.buffer = samples.get(s)!;
-    src.playbackRate.value = 2 ** ((midi - s) / 12);
+    const rate = 2 ** ((midi - s) / 12);
+    src.playbackRate.value = rate * 2 ** (this.wheel / 12);
     const gain = this.ctx.createGain();
     gain.gain.value = SAMPLE_GAIN_AT_100 * (velocity / VELOCITY_REF) ** 2;
     src.connect(gain).connect(this.out);
     src.start(t);
-    this.voices.set(midi, { gain, osc: src, sustaining: false, release: SAMPLE_RELEASE_TAU_S, rate: src.playbackRate.value });
-    this.quietAt = Math.max(this.quietAt, t + src.buffer.duration / src.playbackRate.value);
+    const until = t + src.buffer.duration / src.playbackRate.value;
+    this.voices.set(midi, { gain, osc: src, sustaining: false, release: SAMPLE_RELEASE_TAU_S, rate, bend: 0, until });
+    this.quietAt = Math.max(this.quietAt, until);
   }
 
-  /** Bend a sounding note by `semitones` (0 = back to its pitch). */
+  /** Bend a sounding note by `semitones` (0 = back to its pitch); the wheel adds to it. */
   bend(midi: number, semitones: number): void {
     const v = this.voices.get(midi);
     if (!v) return;
-    const t = this.ctx.currentTime;
-    if (v.osc instanceof OscillatorNode) v.osc.detune.setTargetAtTime(semitones * 100, t, BEND_TAU_S);
-    else if (v.osc instanceof AudioBufferSourceNode && v.rate) v.osc.playbackRate.setTargetAtTime(v.rate * 2 ** (semitones / 12), t, BEND_TAU_S);
+    v.bend = semitones;
+    this.retune(v);
+  }
+
+  /** Pitch wheel: bends every note, sounding and new, by `semitones` on top of its own bend. */
+  setWheel(semitones: number): void {
+    this.wheel = semitones;
+    for (const v of this.voices.values()) this.retune(v);
+  }
+
+  private retune(v: Voice): void {
+    const t = this.ctx.currentTime, st = v.bend + this.wheel;
+    if (v.osc instanceof OscillatorNode) v.osc.detune.setTargetAtTime(st * 100, t, BEND_TAU_S);
+    else if (v.osc instanceof AudioBufferSourceNode && v.rate) v.osc.playbackRate.setTargetAtTime(v.rate * 2 ** (st / 12), t, BEND_TAU_S);
+  }
+
+  /** Seconds until a sounding note dies away if not released (Infinity: it sounds until released; 0: not sounding). */
+  ringsFor(midi: number): number {
+    const v = this.voices.get(midi);
+    return v ? Math.max(0, v.until - this.ctx.currentTime) : 0;
   }
 
   noteOff(midi: number): void {

@@ -53,6 +53,16 @@ microphone. Record what you play, on screen or on a real piano, into songs you c
   and the bend (▲1.4). Sliding sideways glides across keys at any time, also
   while bent; a key reached by sliding can be bent too.
 
+- **Pedal** shows a thin panel left of the notes and keys:
+  - a **bend wheel**: drag up or down from where you touch, ±2 semitones at
+    half its height, added to any bend on the keys; it springs back to the
+    middle when you let go;
+  - the **pedal**, with its mode below it. *Sustain*: hold it and released
+    keys ring on until you let go. *Mute*: released keys ring on by default,
+    and holding the pedal cuts them (and keys released while it is held stop
+    at once). In free play the ringing part of a note is a faint tail.
+  The pedal plays the screen keys; recordings keep the keys' lengths.
+
 ### Song editor
 
 A piano roll above the keyboard: each key's notes are directly above it, time

@@ -25,6 +25,7 @@
       <label class="toggle song-only"><input id="octave" type="checkbox" /> Any octave</label>
       <button id="timingBtn" type="button" aria-pressed="false" class="song-only">Timing</button>
       <button id="keys" type="button" aria-pressed="false">Keys</button>
+      <button id="pedalBtn" type="button" aria-pressed="false" title="Show the bend wheel and the pedal">Pedal</button>
       <select id="sound" aria-label="Sound"></select>
       <button id="listen" type="button" aria-pressed="false" class="push-right">🎤 Listen</button>
       <select id="listenWith" aria-label="Listener" title="What listens to the piano, when practising and recording">
@@ -105,6 +106,8 @@
 
     <p id="error" class="error" hidden></p>
 
+    <div id="play" class="play">
+    <div class="playcol">
     <main id="stage" class="stage">
       <div id="done" class="done practice song-only" hidden>
         <p id="doneText"></p>
@@ -113,6 +116,8 @@
     </main>
 
     <footer id="kbd" class="kbd-wrap"></footer>
+    </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
