@@ -5,14 +5,11 @@ import { isValidRange } from './ui/layout';
 import { DEFAULT_TIMING, WINDOW_CHOICES, SPEED_MIN, SPEED_MAX, type TimingOptions } from './timing';
 
 export type HandChoice = 'L' | 'R' | 'LR';
-/** Record the on-screen keys directly, or a real piano through the microphone. */
-export type RecordSource = 'keys' | 'mic';
 
 export interface Settings {
   songId: string;
   hands: HandChoice;
   ignoreOctave: boolean;
-  recSource: RecordSource;
   /** Early/late rules, timing window and speed (see timing.ts). */
   timing: TimingOptions;
   /** Show early / on time / late on each counted note, and totals at the end. */
@@ -26,7 +23,7 @@ export interface KeyRange { fit: boolean; low: number; high: number }
 const KEY = 'piano-trainer.settings.v2';
 const TEMPLATES_KEY = 'piano-trainer.templates.v1';
 const DEFAULTS: Settings = {
-  songId: 'c-scale', hands: 'LR', ignoreOctave: false, recSource: 'keys',
+  songId: 'c-scale', hands: 'LR', ignoreOctave: false,
   timing: { ...DEFAULT_TIMING }, timingMarks: false,
   keys: { fit: true, low: 48, high: 83 }, // C3..B5 when first switched off "fit"
 };
@@ -42,7 +39,6 @@ export function loadSettings(): Settings {
       songId: typeof p.songId === 'string' ? p.songId : DEFAULTS.songId,
       hands: p.hands === 'L' || p.hands === 'R' || p.hands === 'LR' ? p.hands : DEFAULTS.hands,
       ignoreOctave: typeof p.ignoreOctave === 'boolean' ? p.ignoreOctave : DEFAULTS.ignoreOctave,
-      recSource: p.recSource === 'keys' || p.recSource === 'mic' ? p.recSource : DEFAULTS.recSource,
       timing: loadTiming(p as Partial<Settings> & { catchUp?: unknown }),
       timingMarks: typeof p.timingMarks === 'boolean' ? p.timingMarks : DEFAULTS.timingMarks,
       keys: p.keys && typeof p.keys.fit === 'boolean' && isValidRange(p.keys.low, p.keys.high)

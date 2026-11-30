@@ -71,29 +71,6 @@ export function toTimed(u: UserSong): MidiNote[] {
   return u.notes.map((n) => ({ midi: n.midi, start: n.start * s, duration: n.dur * s, velocity: n.vel }));
 }
 
-/**
- * Notes from a recording (seconds) as song notes at the given tempo. Leading
- * silence is dropped and onsets within CHORD_S of a chord's first note join
- * that chord, so practice asks for them together.
- */
-export function fromRecording(notes: readonly MidiNote[], bpm: number): EditNote[] {
-  const sorted = [...notes].sort((a, b) => a.start - b.start || a.midi - b.midi);
-  const beat = bpm / 60;
-  const t0 = sorted[0]?.start ?? 0;
-  let chord = -Infinity;
-  return sorted.map((n, i) => {
-    if (n.start - chord > CHORD_S) chord = n.start;
-    return {
-      id: i + 1,
-      midi: n.midi,
-      start: clean((chord - t0) * beat),
-      dur: clean(Math.max(n.duration, 0.05) * beat),
-      vel: Math.max(1, Math.min(127, Math.round(n.velocity))),
-      hand: handFor(n.midi),
-    };
-  });
-}
-
 export function exportMidi(u: UserSong): Uint8Array<ArrayBuffer> {
   return writeMidi(toTimed(u), u.bpm);
 }

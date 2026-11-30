@@ -2,6 +2,7 @@ import { SongEditor, snap } from '../music/songEditor';
 import { exportMidi, importMidi, toTimed, LOWEST, HIGHEST, CHORD_S, type UserSong } from '../music/userSongs';
 import { Player } from '../audio/player';
 import type { Synth } from '../audio/synth';
+import type { LiveEvent } from '../audio/liveTranscriber';
 import { PianoRoll } from './pianoRoll';
 import { rangeFor } from './layout';
 import { download, fileStamp } from './download';
@@ -54,7 +55,23 @@ export interface EditorHost {
   /** The on-screen keyboard must show the same keys as the roll. */
   setKeys(low: number, high: number): void;
   error(msg: string | null): void;
+  /**
+   * Start transcribing the microphone live; notes arrive with performance.now()
+   * times. Resolves false if the microphone is unavailable.
+   */
+  listen(onEvent: (e: LiveEvent, ms: number) => void): Promise<boolean>;
+  stopListening(): void;
 }
+
+/** A note from the screen keys or from the piano (microphone). */
+type Source = 'key' | 'mic';
+/**
+ * The microphone also hears the app's own sound: a piano onset within ECHO_MS
+ * of a screen key press of the same note, or of a note whose overtone it could
+ * be (octave, octave + fifth, two octaves), is that echo and is not recorded.
+ */
+const ECHO_MS = 500;
+const ECHO_INTERVALS = [0, 12, 19, 24];
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -75,7 +92,12 @@ export class EditorPanel {
     t0: number | null;
     /** Beat of the green line when recording started: the first note lands here. */
     startBeat: number;
-    held: Map<number, { id: number; start: number }>;
+    /** Notes being held, by source and key ("key:60", "mic:60"). */
+    held: Map<string, { id: number; start: number }>;
+    /** Recent screen key presses, to recognise the microphone hearing them. */
+    presses: { midi: number; ms: number }[];
+    /** null while the microphone is starting; false if it could not start. */
+    mic: boolean | null;
     /** Onset that later notes within CHORD_S join (so a chord is one practice step). */
     chord: { ms: number; beat: number } | null;
     /** Notes of this take. */
@@ -207,7 +229,12 @@ export class EditorPanel {
   /** Step input from the on-screen keyboard (the host plays the sound). */
   keyDown(midi: number): void {
     if (!this.editor) return;
-    if (this.rec) { this.recordDown(midi); return; }
+    if (this.rec) {
+      const ms = performance.now();
+      this.rec.presses = this.rec.presses.filter((p) => ms - p.ms < ECHO_MS).concat({ midi, ms });
+      this.noteDown('key', midi, ms);
+      return;
+    }
     this.ed.stepPress(midi, this.held.size > 0, this.length);
     this.held.add(midi);
     this.roll!.ensureVisible(this.ed.cursor);
@@ -215,10 +242,16 @@ export class EditorPanel {
 
   keyUp(midi: number): void {
     this.held.delete(midi);
-    const h = this.rec?.held.get(midi);
-    if (!h || this.rec?.t0 == null) return;
-    this.rec.held.delete(midi);
-    this.ed.takeHold([[h.id, this.beatAt(performance.now()) - h.start]]);
+    this.noteUp('key', midi, performance.now());
+  }
+
+  /** A note from the live transcription of the microphone. */
+  private micEvent(e: LiveEvent, ms: number): void {
+    const r = this.rec;
+    if (!r || !this.editor) return;
+    if (e.type === 'off') { this.noteUp('mic', e.midi, ms); return; }
+    const echo = r.presses.some((p) => Math.abs(ms - p.ms) < ECHO_MS && ECHO_INTERVALS.includes(e.midi - p.midi));
+    if (!echo) this.noteDown('mic', e.midi, ms, e.velocity);
   }
 
   // ---- live recording ----
@@ -226,7 +259,13 @@ export class EditorPanel {
     if (!this.editor || this.rec) return;
     this.stopPlayback();
     this.ed.beginTake();
-    this.rec = { t0: null, startBeat: this.ed.cursor, held: new Map(), chord: null, ids: new Set(), raf: 0 };
+    this.rec = { t0: null, startBeat: this.ed.cursor, held: new Map(), presses: [], mic: null, chord: null, ids: new Set(), raf: 0 };
+    const rec = this.rec;
+    void this.host.listen((e, ms) => this.micEvent(e, ms)).then((ok) => {
+      if (this.rec !== rec) { if (ok) this.host.stopListening(); return; } // stopped meanwhile
+      rec.mic = ok;
+      this.refresh();
+    });
     this.roll?.ensureVisible(this.ed.cursor);
     const frame = () => {
       const r = this.rec;
@@ -246,6 +285,7 @@ export class EditorPanel {
     const r = this.rec;
     if (!r || !this.editor) return;
     cancelAnimationFrame(r.raf);
+    this.host.stopListening();
     if (r.t0 !== null) {
       const now = this.beatAt(performance.now());
       this.ed.takeHold([...r.held.values()].map((h) => [h.id, now - h.start] as [number, number]));
@@ -265,16 +305,24 @@ export class EditorPanel {
     return r.startBeat + ((ms - (r.t0 ?? ms)) / 1000) * (this.ed.song.bpm / 60);
   }
 
-  private recordDown(midi: number): void {
+  /** A note starts at time ms (performance.now(); piano notes arrive a little after they were played). */
+  private noteDown(src: Source, midi: number, ms: number, vel?: number): void {
     const r = this.rec!;
-    const ms = performance.now();
     if (r.t0 === null) r.t0 = ms;
     let beat = this.beatAt(ms);
-    if (r.chord && ms - r.chord.ms <= CHORD_S * 1000) beat = r.chord.beat;
+    if (r.chord && Math.abs(ms - r.chord.ms) <= CHORD_S * 1000) beat = r.chord.beat;
     else r.chord = { ms, beat };
-    const id = this.ed.takeNote(midi, beat);
+    const id = this.ed.takeNote(midi, beat, vel);
     r.ids.add(id);
-    r.held.set(midi, { id, start: beat });
+    r.held.set(`${src}:${midi}`, { id, start: beat });
+  }
+
+  private noteUp(src: Source, midi: number, ms: number): void {
+    const r = this.rec;
+    const h = r?.held.get(`${src}:${midi}`);
+    if (!r || !h || r.t0 === null) return;
+    r.held.delete(`${src}:${midi}`);
+    this.ed.takeHold([[h.id, this.beatAt(ms) - h.start]]);
   }
 
   /** Smallest grid position at or after the beat (the beat itself when snapping is off). */
@@ -426,8 +474,9 @@ export class EditorPanel {
     } else {
       $('edVelVal').textContent = '';
     }
+    const heard = this.rec?.mic === true ? 'screen keys and piano' : this.rec?.mic === false ? 'screen keys only (no microphone)' : 'screen keys (microphone starting…)';
     $('edInfo').textContent = this.rec
-      ? (this.rec.t0 === null ? 'Recording: starts at your first note' : 'Recording…')
+      ? (this.rec.t0 === null ? `Recording ${heard}: starts at your first note` : `Recording ${heard}…`)
       : sel.length
       ? `${sel.length} selected`
       : `Tap a key: adds a ${LENGTHS.find(([, v]) => v === this.length)?.[0] ?? ''} note at the green line. ● Record plays live.`;

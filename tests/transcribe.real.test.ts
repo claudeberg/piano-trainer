@@ -9,8 +9,8 @@ import { decode, FIXTURES, haveFixtures, readMidiNotes, onsetF1, SalamanderPiano
 
 describe.runIf(haveFixtures)('transcription (record -> MIDI)', { timeout: 300_000 }, () => {
   // Same piano as the default templates: optimistic.
-  // Regression floors a little under the measured F1 (0.91 / 0.92 / 0.86).
-  for (const [id, bpm, floor] of [['twinkle', 100, 0.88], ['fur-elise', 140, 0.89], ['ode-to-joy', 100, 0.83]] as const) {
+  // Regression floors a little under the measured F1 (0.93 / 0.96 / 0.90).
+  for (const [id, bpm, floor] of [['twinkle', 100, 0.91], ['fur-elise', 140, 0.93], ['ode-to-joy', 100, 0.87]] as const) {
     it(`${id}, both hands, rendered from real piano samples`, () => {
       const song = SONGS.find((s) => s.id === id)!;
       const beat = 60 / bpm;
@@ -30,7 +30,7 @@ describe.runIf(haveFixtures)('transcription (record -> MIDI)', { timeout: 300_00
     const notes = transcribe(audio);
     const score = onsetF1(readMidiNotes(join(FIXTURES, 'cut_liszt.mid')), notes.map((n) => ({ midi: n.midi, start: n.start, end: n.start + n.duration })));
     console.log('liszt', JSON.stringify(score));
-    expect(score.f1).toBeGreaterThanOrEqual(0.24); // measured 0.27
+    expect(score.f1).toBeGreaterThanOrEqual(0.25); // measured 0.286
   });
 
   it('output is a valid MIDI file', () => {

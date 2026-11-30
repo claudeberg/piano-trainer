@@ -32,12 +32,12 @@ microphone. Recordings of your playing can be turned into MIDI files.
   learn how *your* piano and microphone sound. Do this once per piano; it is
   stored on the device. **Reset calibration** returns to the defaults.
   Listening also keeps adapting while you play.
-- **● Record** with **Screen** opens a new song in the editor and records the
-  on-screen keys live: notes appear as you play and grow while held; timing
-  starts at your first note (120 BPM; onsets within 50 ms become one chord).
-  With **Piano** it records the microphone and transcribes in the background:
-  **▶ Play** plays it back, **⬇ MIDI file** saves a `.mid`, **✎ Edit as song**
-  opens it in the editor.
+- **● Record** opens a new song in the editor and records what you play, on
+  the screen keys and on a real piano (microphone) at the same time. Notes
+  appear as they are played and grow while held; timing starts at your first
+  note (120 BPM; notes starting within 50 ms are one chord). The microphone
+  also hears the app's own sound, so a piano note matching a screen key just
+  pressed (or its octave/fifth overtones) within 0.5 s is not recorded twice.
 - **✎** opens the song editor (built-in songs are copied first);
   **＋** starts an empty song. Your songs are kept on the device and
   practised like the built-in ones.

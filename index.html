@@ -27,11 +27,7 @@
       <button id="keys" type="button" aria-pressed="false">Keys</button>
       <button id="listen" type="button" aria-pressed="false" class="push-right">🎤 Listen</button>
       <button id="calibrate" type="button" aria-pressed="false">Calibrate</button>
-      <button id="record" type="button" aria-pressed="false">● Record</button>
-      <div class="seg" role="radiogroup" aria-label="Record from">
-        <button type="button" data-rec="keys" role="radio" title="Record the on-screen keyboard">Screen</button>
-        <button type="button" data-rec="mic" role="radio" title="Record a real piano through the microphone">Piano</button>
-      </div>
+      <button id="record" type="button" title="Record what you play, on screen or on the piano, into a new song">● Record</button>
     </header>
 
     <header class="bar editor">
@@ -93,12 +89,6 @@
       <span id="build" class="build"></span>
     </section>
 
-    <section id="recPanel" class="recpanel practice" hidden>
-      <span id="recText"></span>
-      <button id="recPlay" type="button" hidden>▶ Play</button>
-      <button id="recSave" type="button" hidden>⬇ MIDI file</button>
-      <button id="recEdit" type="button" hidden>✎ Edit as song</button>
-    </section>
 
     <p id="error" class="error" hidden></p>
 

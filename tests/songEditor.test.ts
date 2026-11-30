@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { SongEditor, snap, MIN_DUR } from '../src/music/songEditor';
 import {
-  fromRecording, toSong, exportMidi, importMidi, toTimed, CHORD_S, type UserSong,
+  toSong, exportMidi, importMidi, toTimed, type UserSong,
 } from '../src/music/userSongs';
 import { buildSteps } from '../src/music/score';
 import { readMidi, writeMidi } from '../src/music/midiFile';
@@ -198,16 +198,6 @@ describe('selection edits', () => {
 });
 
 describe('recordings and MIDI files', () => {
-  it('a recording becomes beats; near-simultaneous onsets become one chord', () => {
-    const notes = fromRecording([
-      { midi: 64, start: 2.03, duration: 0.4, velocity: 80 },
-      { midi: 48, start: 2.0, duration: 0.9, velocity: 70 },
-      { midi: 67, start: 2.0 + CHORD_S + 0.01, duration: 0.4, velocity: 80 },
-    ], 120);
-    expect(notes.map((n) => [n.midi, n.start, n.hand])).toEqual([[48, 0, 'L'], [64, 0, 'R'], [67, 0.12, 'R']]);
-    expect(notes[0].dur).toBeCloseTo(1.8, 6);
-  });
-
   it('writes the song tempo, so beats survive a MIDI round trip at any tempo', () => {
     const u: UserSong = { ...empty(), bpm: 90, notes: [
       { id: 1, midi: 60, start: 0, dur: 1, vel: 100, hand: 'R' },

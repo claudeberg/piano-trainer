@@ -113,7 +113,7 @@ button.danger { color: #ff8a8d; }
 body.editing .kbd-wrap { height: clamp(140px, 26vh, 240px); }
 .roll { display: block; width: 100%; height: 100%; touch-action: none; outline: none; }
 button[aria-pressed='true'] { background: var(--right); border-color: var(--right); }
-#record[aria-pressed='true'], #edRec[aria-pressed='true'] { background: var(--bad); border-color: var(--bad); }
+#edRec[aria-pressed='true'] { background: var(--bad); border-color: var(--bad); }
 button.link { background: none; border: none; color: var(--muted); text-decoration: underline; min-height: 0; padding: 0; }
 
 .seg { display: inline-flex; border: 1px solid #3a4050; border-radius: 10px; overflow: hidden; }
@@ -124,7 +124,7 @@ button.link { background: none; border: none; color: var(--muted); text-decorati
 .toggle { display: flex; align-items: center; gap: 6px; color: var(--muted); }
 .toggle input { width: 22px; height: 22px; }
 
-.status, .recpanel {
+.status {
   display: flex;
   flex-wrap: wrap;
   gap: 16px;
@@ -138,8 +138,7 @@ button.link { background: none; border: none; color: var(--muted); text-decorati
 .build { opacity: 0.5; font-size: 12px; margin-left: auto; }
 .meter { width: 120px; height: 6px; background: var(--panel); border-radius: 3px; overflow: hidden; }
 .level { height: 100%; width: 0; background: var(--ok); }
-.recpanel { background: var(--panel); color: var(--text); }
-.recpanel[hidden], .meter[hidden], .error[hidden], .done[hidden], button[hidden] { display: none; }
+.meter[hidden], .error[hidden], .done[hidden], button[hidden] { display: none; }
 
 .error { color: var(--bad); margin: 4px 14px; }
 

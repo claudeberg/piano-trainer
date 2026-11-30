@@ -1,9 +1,8 @@
 import './style.css';
 import { SONGS, DEFAULT_BPM, type Song } from './music/songs';
 import { buildSteps, type Hand } from './music/score';
-import { writeMidi, type MidiNote } from './music/midiFile';
 import {
-  loadUserSongs, saveUserSongs, toSong, copyOf, fromRecording, newSongId,
+  loadUserSongs, saveUserSongs, toSong, copyOf, newSongId,
   type UserSong,
 } from './music/userSongs';
 import { PracticeSession } from './practice';
@@ -15,17 +14,16 @@ import { TimingPanel } from './ui/timingPanel';
 import { Conductor } from './timing';
 import { midiToName } from './music/notes';
 import { Synth } from './audio/synth';
-import { Player } from './audio/player';
 import { MicCapture } from './audio/capture';
 import { StreamResampler } from './audio/resample';
 import { Listener } from './audio/listener';
 import { NoteDictionary } from './audio/nmf';
 import { SAMPLE_RATE } from './audio/spectrum';
 import { WaitDriver, CalibrationDriver, type DriverMove } from './audio/waitDriver';
-import { loadSettings, saveSettings, loadTemplates, saveTemplates, handsOf, type HandChoice, type RecordSource } from './settings';
+import { loadSettings, saveSettings, loadTemplates, saveTemplates, handsOf, type HandChoice } from './settings';
 import { disableZoom } from './ui/noZoom';
 import { EditorPanel } from './ui/editorPanel';
-import { download, fileStamp } from './ui/download';
+import type { LiveEvent } from './audio/liveTranscriber';
 
 disableZoom();
 
@@ -36,8 +34,7 @@ const listenBtn = $<HTMLButtonElement>('listen');
 const calBtn = $<HTMLButtonElement>('calibrate');
 const recBtn = $<HTMLButtonElement>('record');
 const handBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-hands]')];
-const recSrcBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-rec]')];
-/** Tempo given to songs made from recordings: the MIDI default, so a beat is 0.5 s. */
+/** Tempo of songs made by recording: the MIDI default, so a beat is 0.5 s. */
 const RECORDING_BPM = 120;
 
 /** ?debug logs every detection and move to the console (for diagnosing a real piano). */
@@ -87,10 +84,11 @@ function audio(): { ctx: AudioContext; synth: Synth } {
 let mic: MicCapture | null = null;
 let listener: Listener | null = null;
 let resampler: StreamResampler | null = null;
-let recording = false;
-let recorded: Float32Array[] = [];
-let lastNotes: MidiNote[] = [];
-let player: Player | null = null;
+/** Live transcription of the microphone while the editor records (a worker), and where its notes go. */
+let liveWorker: Worker | null = null;
+let liveSink: ((e: LiveEvent, ms: number) => void) | null = null;
+/** Seconds of 22050 Hz audio sent to the worker: maps its audio times back to performance.now(). */
+let liveSent = 0;
 
 // ---- songs: built-in plus the user's own ----
 let userSongs = loadUserSongs();
@@ -280,13 +278,6 @@ function render(): void {
   handBtns.forEach((b) => b.setAttribute('aria-checked', String(b.dataset.hands === settings.hands)));
   listenBtn.setAttribute('aria-pressed', String(mode === 'listen'));
   calBtn.setAttribute('aria-pressed', String(mode === 'calibrate'));
-  recBtn.setAttribute('aria-pressed', String(recording));
-  recBtn.textContent = recording ? '■ Stop' : '● Record';
-  recSrcBtns.forEach((b) => {
-    b.setAttribute('aria-checked', String(b.dataset.rec === settings.recSource));
-    b.disabled = recording;
-  });
-  $<HTMLButtonElement>('edit').disabled = $<HTMLButtonElement>('newSong').disabled = recording;
   $('meter').hidden = !mic?.running;
 
   $('done').hidden = !session.finished || session.steps.length === 0;
@@ -311,7 +302,10 @@ function onChunk(chunk: Float32Array): void {
   $('level').style.width = `${Math.max(0, Math.min(100, ((db + 60) / 60) * 100))}%`;
 
   const samples = resampler!.process(chunk);
-  if (recording) recorded.push(samples);
+  if (liveWorker) {
+    liveSent += samples.length / SAMPLE_RATE;
+    liveWorker.postMessage({ audio: samples });
+  }
   if (!driver || !listener) return;
   const d = driver;
   listener.push(samples, () => d.candidates(), (r) => {
@@ -357,7 +351,7 @@ async function ensureMic(): Promise<boolean> {
 }
 
 function releaseMicIfUnused(): void {
-  if (mode === 'idle' && !recording) stopMic();
+  if (mode === 'idle' && !liveWorker) stopMic();
 }
 
 async function setMode(m: Mode): Promise<void> {
@@ -370,61 +364,37 @@ async function setMode(m: Mode): Promise<void> {
   render();
 }
 
-// ---- recording -> MIDI ----
-function showRecording(seconds: number): void {
-  $('recText').textContent = `${lastNotes.length} notes in ${seconds.toFixed(1)} s`;
-  $('recPlay').hidden = $('recSave').hidden = $('recEdit').hidden = lastNotes.length === 0;
+// ---- recording: live in the editor, from the screen keys and the piano ----
+/** Record: a new song opens in the editor and records whatever is played, on screen or on the piano. */
+function record(): void {
+  openEditor(newSongFrom([], RECORDING_BPM));
+  editor.startRecording();
 }
 
-/**
- * Screen: record the on-screen keys live into a new song in the editor, where
- * notes appear as they are played. Piano: record the microphone and transcribe.
- */
-async function toggleRecord(): Promise<void> {
-  if (!recording && settings.recSource === 'keys') {
-    const u = newSongFrom([], RECORDING_BPM);
-    openEditor(u);
-    editor.startRecording();
-    return;
-  }
-  if (!recording) {
-    player?.stop();
-    if (!(await ensureMic())) return;
-    recorded = [];
-    lastNotes = [];
-    recording = true;
-    $('recPanel').hidden = false;
-    $('recText').textContent = 'Recording the piano…';
-    $('recPlay').hidden = $('recSave').hidden = $('recEdit').hidden = true;
-    render();
-    return;
-  }
-  recording = false;
-  releaseMicIfUnused();
-  render();
-  const total = recorded.reduce((n, a) => n + a.length, 0);
-  const pcm = new Float32Array(total);
-  let off = 0;
-  for (const a of recorded) { pcm.set(a, off); off += a.length; }
-  recorded = [];
-  $('recText').textContent = 'Transcribing… 0 %';
-  const worker = new Worker(new URL('./audio/transcribeWorker.ts', import.meta.url), { type: 'module' });
-  worker.onmessage = (e: MessageEvent<{ progress?: number; notes?: MidiNote[] }>) => {
-    if (e.data.progress !== undefined) $('recText').textContent = `Transcribing… ${Math.round(e.data.progress * 100)} %`;
-    if (e.data.notes) {
-      lastNotes = e.data.notes;
-      showRecording(total / SAMPLE_RATE);
-      worker.terminate();
-    }
+async function startListening(onEvent: (e: LiveEvent, ms: number) => void): Promise<boolean> {
+  if (!(await ensureMic())) return false;
+  liveWorker?.terminate();
+  const w = new Worker(new URL('./audio/liveWorker.ts', import.meta.url), { type: 'module' });
+  liveWorker = w;
+  liveSent = 0;
+  liveSink = onEvent;
+  w.postMessage({ templates: calibrated ? dict.rows() : null });
+  w.onmessage = (e: MessageEvent<{ events: LiveEvent[]; time: number }>) => {
+    // An event at audio time t happened (liveSent - t) s before the audio sent so far, i.e. before now.
+    const now = performance.now();
+    for (const ev of e.data.events) liveSink?.(ev, now - (liveSent - ev.t) * 1000);
+    // The worker keeps up if it has processed (almost) everything sent.
+    if (liveSent - e.data.time > 1) showError('This device is too slow to follow the piano live: notes may arrive late.');
   };
-  worker.postMessage({ audio: pcm, templates: calibrated ? dict.rows() : null }, [pcm.buffer]);
+  return true;
 }
 
-function togglePlayBack(): void {
-  player ??= new Player(audio().synth);
-  if (player.playing) { player.stop(); return; }
-  $('recPlay').textContent = '■ Stop';
-  player.play(lastNotes, 0, () => {}, () => { $('recPlay').textContent = '▶ Play'; });
+/** The editor ends notes still held itself when recording stops, so the worker is simply stopped. */
+function stopListening(): void {
+  liveWorker?.terminate();
+  liveWorker = null;
+  liveSink = null;
+  releaseMicIfUnused();
 }
 
 /** A new song titled with the date and time, added to the user's songs. */
@@ -441,11 +411,6 @@ function newSongFrom(notes: UserSong['notes'], bpm: number): UserSong {
   return u;
 }
 
-function recordingAsSong(): void {
-  player?.stop();
-  $('recPanel').hidden = true;
-  openEditor(newSongFrom(fromRecording(lastNotes, RECORDING_BPM), RECORDING_BPM));
-}
 
 // ---- song editor ----
 const editor = new EditorPanel({
@@ -464,11 +429,12 @@ const editor = new EditorPanel({
   },
   setKeys: (lo, hi) => { keyboard.setRange(lo, hi); keyboard.setTargets(new Map()); },
   error: showError,
+  listen: startListening,
+  stopListening,
 });
 
 function openEditor(u: UserSong): void {
   void setMode('idle');
-  player?.stop();
   document.body.classList.add('editing');
   editor.open(u, $('stage'));
 }
@@ -505,11 +471,7 @@ handBtns.forEach((b) => b.addEventListener('click', () => {
   saveSettings(settings);
   loadSong(song);
 }));
-recSrcBtns.forEach((b) => b.addEventListener('click', () => {
-  settings.recSource = b.dataset.rec as RecordSource;
-  saveSettings(settings);
-  render();
-}));
+
 $('edit').addEventListener('click', editCurrent);
 $('newSong').addEventListener('click', newSong);
 octaveBox.addEventListener('change', () => {
@@ -522,7 +484,7 @@ $('restart').addEventListener('click', restart);
 $('again').addEventListener('click', restart);
 listenBtn.addEventListener('click', () => void setMode(mode === 'listen' ? 'idle' : 'listen'));
 calBtn.addEventListener('click', () => void setMode(mode === 'calibrate' ? 'idle' : 'calibrate'));
-recBtn.addEventListener('click', () => void toggleRecord());
+recBtn.addEventListener('click', record);
 timingBtn.addEventListener('click', () => {
   if (timingPanel.el.hidden) {
     timingPanel.show({ timing: settings.timing, marks: settings.timingMarks });
@@ -533,9 +495,6 @@ keysBtn.addEventListener('click', () => {
   if (picker.el.hidden) { picker.show(settings.keys, songRange()); keysBtn.setAttribute('aria-pressed', 'true'); }
   else { picker.hide(); keysBtn.setAttribute('aria-pressed', 'false'); }
 });
-$('recPlay').addEventListener('click', togglePlayBack);
-$('recSave').addEventListener('click', () => download(writeMidi(lastNotes), 'audio/midi', `${fileStamp()}.mid`));
-$('recEdit').addEventListener('click', recordingAsSong);
 $('resetCal').addEventListener('click', () => {
   saveTemplates(null);
   dict = new NoteDictionary();
@@ -548,7 +507,6 @@ $('resetCal').addEventListener('click', () => {
 // Release the microphone when the page is hidden (iOS keeps its indicator on otherwise).
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) return;
-  if (recording) void toggleRecord(); // keep what was recorded so far
   void setMode('idle');
   stopMic();
   editor.stopRecording(); // timing would be meaningless across the pause

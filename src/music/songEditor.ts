@@ -150,9 +150,9 @@ export class SongEditor {
   }
 
   /** A key went down during the take; returns the new note's id. Its length grows via takeHold. */
-  takeNote(midi: number, start: number): number {
+  takeNote(midi: number, start: number, vel = DEFAULT_VELOCITY): number {
     if (this.takeBefore) { this.checkpoint(this.takeBefore); this.takeBefore = null; }
-    const id = this.insert(midi, start, MIN_DUR);
+    const id = this.insert(midi, start, MIN_DUR, vel);
     this.selected.add(id);
     this.changed();
     return id;
