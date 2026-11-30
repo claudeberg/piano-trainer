@@ -6,8 +6,8 @@ import { bindPointers } from './pointers';
  * Instrument builder: a panel above the keyboard (play while tweaking) that
  * edits every setting of a sound: harmonic mix (drawbars), envelope, sustain
  * fade, loudness, wah and vibrato. Each change goes to `change` at once; the
- * caller stores it (copying a built-in sound first) and plays it. A slider or
- * drawbar let go plays `preview`. The recorded piano has no harmonics or
+ * caller stores it (copying a built-in sound first) and the keys below play it.
+ * The recorded piano has no harmonics or
  * envelope of its own to edit: only its fade, release and loudness.
  *
  * Times shown are times to silence (-60 dB = T60_TAUS time constants) for
@@ -15,7 +15,6 @@ import { bindPointers } from './pointers';
  */
 export interface InstrumentPanelHandlers {
   change(def: SoundDef): void;
-  preview(): void;
   copy(): void;
   remove(): void;
   done(): void;
@@ -159,7 +158,7 @@ export class InstrumentPanel {
     bindPointers(barsEl, {
       down: (e) => { e.preventDefault(); if (dragging === null) { dragging = e.pointerId; setAt(e.clientX, e.clientY); } },
       move: (e) => { if (dragging === e.pointerId) setAt(e.clientX, e.clientY); },
-      up: (e) => { if (dragging !== e.pointerId) return; dragging = null; h.preview(); },
+      up: (e) => { if (dragging === e.pointerId) dragging = null; },
     });
     this.harm.append(harmLabel, barsEl);
 
@@ -186,7 +185,6 @@ export class InstrumentPanel {
           else if (box.checked) this.def.vibrato = { ...VIB_ON }; else delete this.def.vibrato;
           this.draw();
           this.changed();
-          h.preview();
         });
         label.append(box, g === 'wah' ? ' Wah' : ' Vibrato');
         grid.append(label);
@@ -206,7 +204,6 @@ export class InstrumentPanel {
         this.drawRow(s, input, out);
         this.changed();
       });
-      input.addEventListener('change', () => h.preview());
       grid.append(label, input, out);
       this.rows.push({ s, row: [label, input, out], input, out });
     }

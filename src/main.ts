@@ -733,7 +733,6 @@ const builder = new InstrumentPanel({
     engine.setSound(def);
     if (renamed) fillSoundList();
   },
-  preview: previewSound,
   copy: () => {
     const def = cloneSound(soundOf(settings.sound)!);
     def.name = `${def.name} copy`.slice(0, 60);
