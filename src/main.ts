@@ -82,8 +82,7 @@ function stopMic(): void {
 let audioStale = false;
 
 function audio(): { ctx: AudioContext; synth: Synth } {
-  // 'interrupted' is WebKit's state for a context iOS took the audio away from.
-  if (ctx && (audioStale || (ctx.state as string) === 'interrupted' || ctx.state === 'closed')) {
+  if (ctx && (audioStale || ctx.state === 'closed')) {
     void ctx.close().catch(() => { /* already closed */ });
     ctx = null;
     synth = null;
@@ -95,7 +94,14 @@ function audio(): { ctx: AudioContext; synth: Synth } {
     synth = new Synth(ctx);
     synth.setSound(settings.sound);
   }
-  if (ctx.state !== 'running') void ctx.resume();
+  // 'interrupted' (WebKit) or 'suspended': try to resume, and only if that
+  // fails build a fresh context on the next touch. Rebuilding at once on every
+  // touch while WebKit reports 'interrupted' closed each context before its
+  // sound came out (silent Safari on macOS, where output runs ~1 s behind).
+  if (ctx.state !== 'running') {
+    const c = ctx;
+    c.resume().catch(() => { if (ctx === c) audioStale = true; });
+  }
   return { ctx, synth: synth! };
 }
 
