@@ -17,5 +17,6 @@ export default defineConfig({
     alias: [{ find: /^onnxruntime-web$/, replacement: 'onnxruntime-web/wasm' }],
   },
   worker: { format: 'es' },
-  test: { environment: 'node' },
+  // vendor/: piano-listener's own tests run with node --test in its repo, not here.
+  test: { environment: 'node', exclude: ['**/node_modules/**', 'vendor/**'] },
 });

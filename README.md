@@ -124,7 +124,8 @@ practising and for recording the piano.
 ### Neural listener
 
 The realtime part of [piano-listener](https://github.com/claudeberg/piano-listener)
-(copied in `src/audio/neural/`, see `SOURCE.md` there): the streaming piano
+(a git submodule in `vendor/piano-listener`, pinned to a commit; update with
+`git submodule update --remote vendor/piano-listener` and commit): the streaming piano
 transcriber of Kwon, Jeong & Nam (ISMIR 2020), weights from
 [jdasam/online_amt](https://github.com/jdasam/online_amt) (MIT), on
 onnxruntime-web (WASM, one thread) in a Web Worker. 16 kHz, 229-band log-mel
@@ -137,6 +138,10 @@ itself, without the song, and reports a strike about 165 ms after it happens
   onnxruntime's WASM (14.8 MB) comes with this site, loaded only then.
 - Silence gate: the model is not run after 3.2 s below 0.005 peak-to-peak
   (online_amt uses 0.05, which lost a piano peaking at −35 dBFS).
+- Note ends: piano-listener's release rule ends a note when its harmonics drop
+  like a damper's, or the input falls 30 dB below the strike or near the room's
+  noise; the end is dated to when the level dropped. (Room noise is above the
+  0.005 gate, so the gate alone would leave notes held.)
 - Judging: a heard note an octave, octave + fifth or two octaves above a note
   heard up to 100 ms before it is taken as that note's overtone ghost: it can
   complete a chord containing it, but never counts as a mistake nor plays the
@@ -226,6 +231,10 @@ Built-in listener:
 ## Develop
 
 ```sh
+# piano-listener is a submodule; its model files (Git LFS) are not needed here
+GIT_LFS_SKIP_SMUDGE=1 git clone --recurse-submodules --shallow-submodules https://github.com/claudeberg/piano-trainer
+# or in an existing clone:
+GIT_LFS_SKIP_SMUDGE=1 git submodule update --init --depth 1
 npm install
 npm run fixtures   # real-piano test audio (needs ffmpeg for the tests)
 npm test           # unit + real-recording tests

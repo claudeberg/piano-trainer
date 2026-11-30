@@ -1,4 +1,4 @@
-import type { NoteEvent } from './realtime';
+import type { NoteEvent } from '../../../vendor/piano-listener/src/realtime';
 import { MODEL_BASE } from './model';
 
 /** main -> worker */

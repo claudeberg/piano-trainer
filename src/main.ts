@@ -539,7 +539,7 @@ async function setMode(m: Mode): Promise<void> {
  * A note heard from the piano in free play, at `ms`: when it actually started
  * or ended on the piano (performance.now() clock), from the listener's event
  * time. Its bar is drawn from those times, so it sits where the note was played
- * and is as long as it sounded (an end dated back to when the room went quiet
+ * and is as long as it sounded (an end dated back to when the note's sound dropped
  * shortens it then). Its key is lit from when the start arrives to when the end
  * arrives (the listener's delay, ~0.2 s, after the piano): it cannot light up
  * in the past.
