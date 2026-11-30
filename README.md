@@ -46,5 +46,6 @@ npm test         # unit + synthetic-audio pipeline tests
 npm run build    # outputs dist/
 ```
 
-Pushing to `main` runs tests and deploys to GitHub Pages
-(*Settings → Pages → Source: GitHub Actions*).
+Pushing to `main` runs the tests, builds, and force-pushes `dist/` to the
+`gh-pages` branch, which GitHub Pages serves
+(*Settings → Pages → Source: Deploy from a branch, `gh-pages`*).
