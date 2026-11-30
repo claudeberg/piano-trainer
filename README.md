@@ -32,12 +32,11 @@ microphone. Record what you play, on screen or on a real piano, into songs you c
   learn how *your* piano and microphone sound. Do this once per piano; it is
   stored on the device. **Reset calibration** returns to the defaults.
   Listening also keeps adapting while you play.
-- **● Record** opens a new song in the editor and records what you play, on
-  the screen keys and on a real piano (microphone) at the same time. Notes
-  appear as they are played and grow while held; timing starts at your first
-  note (120 BPM; notes starting within 50 ms are one chord). The microphone
-  also hears the app's own sound, so a piano note matching a screen key just
-  pressed (or its octave/fifth overtones) within 0.5 s is not recorded twice.
+- **● Record** opens a new song in the editor and records live from the
+  source chosen with **Screen | Piano**: the on-screen keys, or a real piano
+  through the microphone (then screen keys only sound). Notes appear as they
+  are played and grow while held; timing starts at your first note (120 BPM;
+  notes starting within 50 ms are one chord).
 - **✎** opens the song editor (built-in songs are copied first);
   **＋** starts an empty song. Your songs are kept on the device and
   practised like the built-in ones.
@@ -49,7 +48,8 @@ runs upwards, colour is the hand, opacity the velocity.
 
 - **▶ Playback** plays the song to you; **‹ Practice** goes to playing it
   yourself. **● Record** (or R) records what you play at the green line, live,
-  from the screen keys and the piano; **■ Stop** ends the take (one undo step).
+  from the screen keys or the piano (**Screen | Piano**); **■ Stop** ends the
+  take (one undo step).
 - **Step input** (when not recording): play keys to add notes at the green line, which then moves on
   by **Length**; keys held together make a chord. **Rest** skips a length.
   Delete right after entering steps the line back.
