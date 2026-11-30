@@ -89,15 +89,3 @@ export function isValidRange(low: unknown, high: unknown): boolean {
   return LOW_STOPS.includes(low as number) && HIGH_STOPS.includes(high as number)
     && (high as number) - (low as number) + 1 >= MIN_SPAN;
 }
-
-/**
- * Shift a range by whole octaves (positive: up), along the endstops so the
- * piano's partial octaves at A0 and C8 are kept. Stops at either end of the
- * piano: the shift is reduced so both ends stay on the piano.
- */
-export function panRange(low: number, high: number, octaves: number): [number, number] {
-  const li = LOW_STOPS.indexOf(low), hi = HIGH_STOPS.indexOf(high);
-  if (li < 0 || hi < 0) return [low, high];
-  const n = Math.max(-li, Math.min(HIGH_STOPS.length - 1 - hi, octaves));
-  return [LOW_STOPS[li + n], HIGH_STOPS[hi + n]];
-}

@@ -9,11 +9,11 @@ import { PracticeSession } from './practice';
 import { Keyboard } from './ui/keyboard';
 import { FallingNotes } from './ui/fallingNotes';
 import { bindPointers } from './ui/pointers';
-import { rangeFor, panRange } from './ui/layout';
+import { rangeFor } from './ui/layout';
 import { RangePicker } from './ui/rangePicker';
 import { TimingPanel } from './ui/timingPanel';
 import { Conductor } from './timing';
-import { midiToName, isBlackKey } from './music/notes';
+import { midiToName } from './music/notes';
 import { Synth } from './audio/synth';
 import { MicCapture } from './audio/capture';
 import { StreamResampler } from './audio/resample';
@@ -134,61 +134,38 @@ const falling = new FallingNotes();
 $('stage').prepend(falling.el);
 let conductor: Conductor;
 
-// Scroll the falling notes like the editor: up/down moves through the song
-// (the notes follow the finger; practice continues from the first note at the
-// keys), sideways scrolls the keys by whole octaves (finger right: lower keys).
-/** Finger travel (CSS px) before a touch on the notes becomes a scroll; its direction picks the axis. */
-const SCROLL_SLOP_PX = 8;
-let scroll: { id: number; x0: number; y0: number; beat0: number; axis: 'none' | 'song' | 'keys'; lastX: number } | null = null;
+// Drag the falling notes to move through the song (like scrolling the editor):
+// they follow the finger, and practice continues from the first note at the keys.
+/** Finger travel (CSS px) before a touch on the notes becomes a drag. */
+const SCRUB_SLOP_PX = 8;
+let scrub: { id: number; y0: number; beat0: number; active: boolean } | null = null;
 bindPointers(falling.el, {
   down: (e) => {
-    if (scroll) return; // one finger
+    if (scrub) return; // one finger
     e.preventDefault();
-    scroll = { id: e.pointerId, x0: e.clientX, y0: e.clientY, beat0: conductor.beat, axis: 'none', lastX: e.clientX };
+    scrub = { id: e.pointerId, y0: e.clientY, beat0: conductor.beat, active: false };
   },
   move: (e) => {
-    const s = scroll;
-    if (s?.id !== e.pointerId) return;
-    const dx = e.clientX - s.x0, dy = e.clientY - s.y0;
-    if (s.axis === 'none') {
-      if (Math.hypot(dx, dy) < SCROLL_SLOP_PX) return;
-      s.axis = Math.abs(dx) > Math.abs(dy) ? 'keys' : 'song';
-      if (s.axis === 'song') conductor.scrubStart();
+    if (scrub?.id !== e.pointerId) return;
+    const dy = e.clientY - scrub.y0;
+    if (!scrub.active) {
+      if (Math.abs(dy) < SCRUB_SLOP_PX) return;
+      scrub.active = true;
+      conductor.scrubStart();
     }
-    if (s.axis === 'song') {
-      conductor.scrubTo(s.beat0 + dy * falling.beatsPerPx); // finger down: later notes come down
-      falling.draw(conductor.beat);
-      return;
-    }
-    // One octave (7 white keys) of finger travel scrolls one octave.
-    const [lo, hi] = shownRange();
-    const octavePx = (7 * falling.el.clientWidth) / Math.max(1, whiteKeys(lo, hi));
-    const n = Math.trunc((e.clientX - s.lastX) / octavePx);
-    if (!n) return;
-    s.lastX += n * octavePx;
-    const [low, high] = panRange(lo, hi, -n);
-    if (low === lo && high === hi) { s.lastX = e.clientX; return; } // at an end of the piano
-    settings.keys = { fit: false, low, high };
-    saveSettings(settings);
-    applyRange();
-    if (!picker.el.hidden) picker.show(settings.keys, songRange());
+    conductor.scrubTo(scrub.beat0 + dy * falling.beatsPerPx); // finger down: later notes come down
+    falling.draw(conductor.beat);
   },
   up: (e) => {
-    if (scroll?.id !== e.pointerId) return;
-    const axis = scroll.axis;
-    scroll = null;
-    if (axis !== 'song') return;
+    if (scrub?.id !== e.pointerId) return;
+    const was = scrub.active;
+    scrub = null;
+    if (!was) return;
     conductor.scrubEnd();
     makeDriver();
     render();
   },
 });
-
-function whiteKeys(low: number, high: number): number {
-  let n = 0;
-  for (let m = low; m <= high; m++) if (!isBlackKey(m)) n++;
-  return n;
-}
 const keyboard = new Keyboard(
   (midi) => {
     audio().synth.noteOn(midi);
@@ -263,11 +240,6 @@ function loadSong(s: Song): void {
   applyRange();
 }
 
-/** Keys shown now: fitted to the song, or the user's fixed range. */
-function shownRange(): [number, number] {
-  return settings.keys.fit ? songRange() : [settings.keys.low, settings.keys.high];
-}
-
 /** Range that fits the whole song (both hands, so switching hands keeps the keyboard still). */
 function songRange(): [number, number] {
   return rangeFor(song.events.map((e) => e.midi));
@@ -277,7 +249,7 @@ function songRange(): [number, number] {
 function applyRange(): void {
   const fitted = songRange();
   picker.setFitted(fitted);
-  const [lo, hi] = shownRange();
+  const [lo, hi] = settings.keys.fit ? fitted : [settings.keys.low, settings.keys.high];
   const hands = handsOf(settings.hands);
   const events = song.events.filter((e) => hands.has(e.hand));
   keyboard.setRange(lo, hi);

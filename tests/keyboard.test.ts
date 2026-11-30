@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { rangeFor, keyLayout, LOW_STOPS, HIGH_STOPS, pianoEdges, nearestStop, moveEnd, isValidRange, panRange } from '../src/ui/layout';
+import { rangeFor, keyLayout, LOW_STOPS, HIGH_STOPS, pianoEdges, nearestStop, moveEnd, isValidRange } from '../src/ui/layout';
 
 describe('keyLayout', () => {
   it('tiles white keys edge to edge and centres black keys on the white boundaries', () => {
@@ -49,19 +49,5 @@ describe('range endstops', () => {
     expect(isValidRange(60, 65)).toBe(false);
     expect(isValidRange(72, 71)).toBe(false);
     expect(isValidRange('48', 83)).toBe(false);
-  });
-});
-
-describe('panRange', () => {
-  it('moves both ends by whole octaves along the stops', () => {
-    expect(panRange(48, 83, 1)).toEqual([60, 95]);   // C3..B5 -> C4..B6
-    expect(panRange(48, 83, -2)).toEqual([24, 59]);  // -> C1..B3
-    expect(panRange(24, 59, -1)).toEqual([21, 47]);  // bottom octave starts at A0
-    expect(panRange(21, 47, 1)).toEqual([24, 59]);
-  });
-  it('stops at the ends of the piano', () => {
-    expect(panRange(72, 107, 3)).toEqual([84, 108]); // only one octave left: top ends at C8
-    expect(panRange(21, 108, 1)).toEqual([21, 108]);
-    expect(panRange(24, 59, -5)).toEqual([21, 47]);
   });
 });
