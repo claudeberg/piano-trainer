@@ -32,6 +32,8 @@ export class Keyboard {
   private keys = new Map<number, HTMLElement>();
   private targets = new Map<number, Hand>();
   private timers = new Map<number, number>();
+  /** Keys heard sounding on the piano (lit like a pressed key from note start to end). */
+  private sounding = new Set<number>();
   /** Key each finger is on (null: on the keyboard but between/outside keys). */
   private fingers = new Map<number, number | null>();
   /** How many fingers hold each key. */
@@ -184,6 +186,7 @@ export class Keyboard {
       this.keys.set(k.midi, el);
     }
     this.setTargets(this.targets);
+    for (const m of this.sounding) this.keys.get(m)?.classList.add('sounding');
   }
 
   /** Keys to press now, coloured by hand. */
@@ -191,6 +194,17 @@ export class Keyboard {
     for (const [m] of this.targets) this.keys.get(m)?.classList.remove('target', 'hand-L', 'hand-R');
     this.targets = new Map(targets);
     for (const [m, hand] of this.targets) this.keys.get(m)?.classList.add('target', `hand-${hand}`);
+  }
+
+  /** A note heard from the piano started (on) or ended: its key is lit while it sounds. */
+  setSounding(midi: number, on: boolean): void {
+    if (on) this.sounding.add(midi); else this.sounding.delete(midi);
+    this.keys.get(midi)?.classList.toggle('sounding', on);
+  }
+
+  /** End every heard note (listening stopped: their ends will not come). */
+  clearSounding(): void {
+    for (const m of [...this.sounding]) this.setSounding(m, false);
   }
 
   flash(midi: number, kind: Flash): void {
