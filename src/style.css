@@ -187,8 +187,9 @@ body:not(.editing) .roll { display: none; }
 .key.black .label { visibility: hidden; font-size: 11px; }
 .key.middle-c .label { font-weight: 700; color: var(--right); }
 
-.key.down { background: var(--press); }
-.key.down .label { visibility: visible; color: #fff; }
+/* Pressed on screen, or sounding on the piano (heard, in free play). */
+.key.down, .key.sounding { background: var(--press); }
+.key.down .label, .key.sounding .label { visibility: visible; color: #fff; }
 
 .key.target.hand-R { background: var(--right) !important; }
 .key.target.hand-L { background: var(--left) !important; }

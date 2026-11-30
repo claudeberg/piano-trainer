@@ -497,13 +497,21 @@ async function setMode(m: Mode): Promise<void> {
   render();
 }
 
-/** A note heard from the piano in free play. */
-function onFreeEvent(e: LiveEvent, ms: number): void {
-  if (e.type === 'off') { rising.noteOff(e.midi, 'mic', ms); return; }
+/**
+ * A note heard from the piano in free play. Its key is lit and its bar grows
+ * from when the start arrives until the end arrives, so the two match (both
+ * appear the listener's delay, ~0.2 s, after the piano; the length is right).
+ */
+function onFreeEvent(e: LiveEvent): void {
+  if (e.type === 'off') {
+    rising.noteOff(e.midi, 'mic');
+    keyboard.setSounding(e.midi, false);
+    return;
+  }
   // The iPad hears its own speaker: a note heard while the screen keys sound is that.
   if (engine.current?.isSounding()) return;
-  rising.noteOn(e.midi, 'mic', ms);
-  keyboard.flash(e.midi, 'heard');
+  rising.noteOn(e.midi, 'mic');
+  keyboard.setSounding(e.midi, true);
 }
 
 /** Stop free play's listening, if on; notes still held end now. */
@@ -511,6 +519,7 @@ function endFreeListening(): void {
   if (liveSink !== onFreeEvent) return;
   stopListening();
   rising.releaseAll('mic');
+  keyboard.clearSounding();
 }
 
 // ---- recording: live in the editor, from the screen keys and the piano ----
