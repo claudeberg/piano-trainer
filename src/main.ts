@@ -69,6 +69,7 @@ function setAudioSession(type: 'playback' | 'play-and-record'): void {
 /** Stop the microphone and return to the playback session. */
 function stopMic(): void {
   mic?.stop();
+  void micCtx?.suspend(); // nothing to process until the mic is used again
   setAudioSession('playback');
 }
 
@@ -324,12 +325,22 @@ function onChunk(chunk: Float32Array): void {
   });
 }
 
+/**
+ * The microphone runs on its own AudioContext, not the synth's: in Safari,
+ * starting capture on a context that is already playing can leave its output
+ * buffered ~1 s ahead (WebKit bug 221334), so key presses would sound late.
+ */
+let micCtx: AudioContext | null = null;
+
 async function ensureMic(): Promise<boolean> {
-  const { ctx: c } = audio();
+  audio(); // the synth's context first: it must exist for key sounds
   if (mic?.running) return true;
-  mic ??= new MicCapture(c, onChunk);
   try {
     setAudioSession('play-and-record'); // before capture starts: "playback" refuses it
+    micCtx ??= new AudioContext();
+    if (micCtx.state !== 'running') await micCtx.resume();
+    const c = micCtx;
+    mic ??= new MicCapture(c, onChunk);
     await mic.start();
     resampler = new StreamResampler(c.sampleRate, SAMPLE_RATE);
     listener = new Listener(dict);
