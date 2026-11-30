@@ -4,7 +4,7 @@ import type { Hand } from '../music/score';
 import { keyLayout, BLACK_H } from './layout';
 
 /** correct: right (and on time, when timed). early/late: right but off the timing window. */
-export type Flash = 'correct' | 'wrong' | 'early' | 'late';
+export type Flash = 'correct' | 'wrong' | 'early' | 'late' | 'heard';
 const FLASH_MS = 350;
 /** Early/late marks stay longer so they can be read. */
 const MARK_MS = 700;
@@ -107,7 +107,7 @@ export class Keyboard {
     const k = this.keys.get(midi);
     if (!k) return;
     clearTimeout(this.timers.get(midi));
-    k.classList.remove('correct', 'wrong', 'early', 'late');
+    k.classList.remove('correct', 'wrong', 'early', 'late', 'heard');
     void k.offsetWidth; // restart the transition
     k.classList.add(kind);
     const ms = kind === 'early' || kind === 'late' ? MARK_MS : FLASH_MS;

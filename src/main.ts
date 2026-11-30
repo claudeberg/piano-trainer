@@ -379,6 +379,10 @@ function onChunk(chunk: Float32Array): void {
       console.debug(`t=${listener!.time.toFixed(2)} step=${session.position} onsets=${r.onsets.map((o) => `${o.midi}:${o.gain.toFixed(2)}`).join(',')} moves=${moves.map((m) => `${m.result}:${m.midi}`).join(',')}`);
     }
     applyMoves(moves);
+    // Every note heard is shown, also those that did not count (already played,
+    // too early, not judged): the moves above have flashed the ones that did.
+    const judged = new Set(moves.filter((m) => m.result !== 'ignored' && m.result !== 'repeat' && m.result !== 'missed').map((m) => m.midi));
+    for (const o of r.onsets) if (!judged.has(o.midi)) keyboard.flash(o.midi, 'heard');
   });
 }
 
