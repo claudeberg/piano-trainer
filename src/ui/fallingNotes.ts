@@ -38,6 +38,11 @@ export class FallingNotes {
   private beatsPerS = 80 / 60;
   private beat = 0;        // displayed position, in beats
   private target = 0;      // start of the current step: the display never passes it
+  /**
+   * Speed up when the player is ahead (see CATCH_UP_PER_S). Off (default):
+   * notes always fall at tempo, so playing early shows as notes still above the keys.
+   */
+  catchUp = false;
   /** Beats the display may trail the step while rolling at plain tempo: the step's length, or the lead-in. */
   private allowedLag = 0;
   private current = new Set<NoteEvent>();
@@ -109,7 +114,7 @@ export class FallingNotes {
   private frame(now: number): void {
     const dt = Math.min(0.1, (now - this.lastT) / 1000);
     this.lastT = now;
-    this.beat = rollTowards(this.beat, this.target, this.beatsPerS, dt, this.allowedLag);
+    this.beat = rollTowards(this.beat, this.target, this.beatsPerS, dt, this.catchUp ? this.allowedLag : Infinity);
     this.draw();
     this.raf = this.beat < this.target ? requestAnimationFrame((t) => this.frame(t)) : 0;
   }

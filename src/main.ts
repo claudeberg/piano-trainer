@@ -72,6 +72,7 @@ let mode: Mode = 'idle';
 let driver: WaitDriver | CalibrationDriver | null = null;
 
 const falling = new FallingNotes();
+falling.catchUp = settings.catchUp;
 $('stage').prepend(falling.el);
 const keyboard = new Keyboard(
   (midi) => { audio().synth.noteOn(midi); applyMoves([{ midi, t: 0, result: session.play(midi) }]); },
@@ -289,6 +290,12 @@ function showError(msg: string | null): void {
 for (const s of SONGS) songSel.add(new Option(s.title, s.id));
 songSel.value = (SONGS.find((s) => s.id === settings.songId) ?? SONGS[0]).id;
 octaveBox.checked = settings.ignoreOctave;
+const catchUpBox = $<HTMLInputElement>('catchup');
+catchUpBox.checked = settings.catchUp;
+catchUpBox.addEventListener('change', () => {
+  settings.catchUp = falling.catchUp = catchUpBox.checked;
+  saveSettings(settings);
+});
 
 songSel.addEventListener('change', () => {
   settings.songId = songSel.value;

@@ -9,6 +9,8 @@ export interface Settings {
   songId: string;
   hands: HandChoice;
   ignoreOctave: boolean;
+  /** Notes speed up to reach a step played before it arrived. Off: they always fall at tempo. */
+  catchUp: boolean;
   /** Keyboard range: fitted to each song, or a fixed low..high (MIDI, inclusive). */
   keys: KeyRange;
 }
@@ -18,7 +20,7 @@ export interface KeyRange { fit: boolean; low: number; high: number }
 const KEY = 'piano-trainer.settings.v2';
 const TEMPLATES_KEY = 'piano-trainer.templates.v1';
 const DEFAULTS: Settings = {
-  songId: 'c-scale', hands: 'LR', ignoreOctave: false,
+  songId: 'c-scale', hands: 'LR', ignoreOctave: false, catchUp: false,
   keys: { fit: true, low: 48, high: 83 }, // C3..B5 when first switched off "fit"
 };
 
@@ -33,6 +35,7 @@ export function loadSettings(): Settings {
       songId: typeof p.songId === 'string' ? p.songId : DEFAULTS.songId,
       hands: p.hands === 'L' || p.hands === 'R' || p.hands === 'LR' ? p.hands : DEFAULTS.hands,
       ignoreOctave: typeof p.ignoreOctave === 'boolean' ? p.ignoreOctave : DEFAULTS.ignoreOctave,
+      catchUp: typeof p.catchUp === 'boolean' ? p.catchUp : DEFAULTS.catchUp,
       keys: p.keys && typeof p.keys.fit === 'boolean' && isValidRange(p.keys.low, p.keys.high)
         ? { fit: p.keys.fit, low: p.keys.low, high: p.keys.high }
         : { ...DEFAULTS.keys },
