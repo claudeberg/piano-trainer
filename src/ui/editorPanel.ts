@@ -6,15 +6,15 @@ import { PianoRoll } from './pianoRoll';
 import { rangeFor } from './layout';
 import { download, fileStamp } from './download';
 
-/** Snap values in beats (quarter notes); 0 = no snapping. */
+/** Snap values in beats (quarter notes); 0 = no snapping. T = triplet. */
 const GRIDS: [string, number][] = [
   ['1/1', 4], ['1/2', 2], ['1/4', 1], ['1/8', 0.5], ['1/16', 0.25],
-  ['1/8 triplet', 1 / 3], ['1/16 triplet', 1 / 6], ['Off', 0],
+  ['1/8T', 1 / 3], ['1/16T', 1 / 6], ['Off', 0],
 ];
 /** Note lengths for step input and double tap, in beats. */
 const LENGTHS: [string, number][] = [
   ['1/1', 4], ['1/2.', 3], ['1/2', 2], ['1/4.', 1.5], ['1/4', 1], ['1/8.', 0.75],
-  ['1/8', 0.5], ['1/16', 0.25], ['1/8 triplet', 1 / 3], ['1/16 triplet', 1 / 6],
+  ['1/8', 0.5], ['1/16', 0.25], ['1/8T', 1 / 3], ['1/16T', 1 / 6],
 ];
 /** Range shown when a song is opened: C3..B5 plus whatever the song uses. */
 const DEFAULT_LOW = 48, DEFAULT_HIGH = 83;
@@ -315,9 +315,15 @@ export class EditorPanel {
   private stopPlayback(): void { this.player?.stop(); }
 
   private shortcut(e: KeyboardEvent): void {
-    if (!this.editor || (e.target as HTMLElement).closest?.('input, select, textarea')) return;
+    if (!this.editor) return;
     const mod = e.metaKey || e.ctrlKey;
     const k = e.key.toLowerCase();
+    // Text fields keep all their keys. Other controls (Snap, Length, Velocity,
+    // buttons) keep only plain keys they use; shortcuts with ⌘/ctrl still work,
+    // so ⌘Z is not lost after touching a control.
+    const t = e.target as HTMLElement;
+    if (t.matches?.("input[type='text'], input[type='number'], textarea")) return;
+    if (t.matches?.('select, input') && !mod && k !== 'escape') return;
     const run = (f: () => void) => { e.preventDefault(); f(); };
     if (mod && k === 'z') run(() => (e.shiftKey ? this.ed.redo() : this.ed.undo()));
     else if (mod && k === 'y') run(() => this.ed.redo());
@@ -330,11 +336,12 @@ export class EditorPanel {
     else if (k === 'escape') run(() => this.ed.selectNone());
     else if (k === ' ') run(() => (this.rec ? this.stopRecording() : this.togglePlay()));
     else if (k === 'r' && !mod) run(() => (this.rec ? this.stopRecording() : this.startRecording()));
-    else if (k === 'arrowup' || k === 'arrowdown') run(() => this.transpose((k === 'arrowup' ? 1 : -1) * (e.shiftKey ? 12 : 1)));
-    else if ((k === 'arrowleft' || k === 'arrowright') && this.ed.selected.size) {
+    // Arrows follow the screen: pitch runs across (as on the keyboard), time runs up.
+    else if (k === 'arrowleft' || k === 'arrowright') run(() => this.transpose((k === 'arrowright' ? 1 : -1) * (e.shiftKey ? 12 : 1)));
+    else if ((k === 'arrowup' || k === 'arrowdown') && this.ed.selected.size) {
       run(() => {
-        // Nudge by one snap step (a 1/16 when snapping is off).
-        const step = (this.grid || 0.25) * (k === 'arrowright' ? 1 : -1);
+        // Nudge by one snap step (a 1/16 when snapping is off); up is later.
+        const step = (this.grid || 0.25) * (k === 'arrowup' ? 1 : -1);
         this.ed.dragStart();
         this.ed.dragMove(step, 0);
         this.ed.dragEnd();
@@ -368,7 +375,7 @@ export class EditorPanel {
     $<HTMLButtonElement>('edKeysMore').disabled = this.high >= HIGHEST;
     for (const el of document.querySelectorAll<HTMLButtonElement | HTMLInputElement>('.edtools [data-sel]')) el.disabled = sel.length === 0;
     $('edMulti').setAttribute('aria-pressed', String(this.multi));
-    $('edPlay').textContent = this.player?.playing ? '■ Stop' : '▶ Play';
+    $('edPlay').textContent = this.player?.playing ? '■ Stop' : '▶ Playback';
     $<HTMLButtonElement>('edPlay').disabled = !!this.rec;
     $('edRec').textContent = this.rec ? '■ Stop' : '● Record';
     $('edRec').setAttribute('aria-pressed', String(!!this.rec));

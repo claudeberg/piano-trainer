@@ -16,6 +16,8 @@ import { roundRect } from './canvas';
  *   double-tap empty  add a note there
  *   drag empty        scroll
  *   hold empty, drag  select notes in a rectangle
+ * Mouse/trackpad: dragging empty space selects a rectangle, the wheel scrolls.
+ * Shift (or cmd/ctrl) adds to the selection: click toggles a note, drag adds a rectangle.
  * Two fingers: pinch to zoom time. Mouse wheel scrolls, ctrl+wheel zooms.
  */
 const COLOURS = { R: '#4f8cff', L: '#f2a03d', cursor: '#2fbf71', playhead: '#e5484d' };
@@ -34,9 +36,9 @@ const MIN_PPB = 12;
 const MAX_PPB = 400;
 
 type Gesture =
-  | { kind: 'pending'; x0: number; y0: number; timer: number }
+  | { kind: 'pending'; x0: number; y0: number; timer: number; add: boolean; mouse: boolean }
   | { kind: 'scroll'; y0: number; scroll0: number }
-  | { kind: 'marquee'; x0: number; y0: number; x: number; y: number }
+  | { kind: 'marquee'; x0: number; y0: number; x: number; y: number; add: boolean }
   | { kind: 'move' | 'resize'; x0: number; y0: number; anchor: EditNote; midi0: number | null; moved: boolean; toggleOff: boolean; lastMidi: number }
   | { kind: 'pinch'; d0: number; ppb0: number; beat: number };
 
@@ -63,6 +65,9 @@ export class PianoRoll {
   ) {
     this.el = document.createElement('canvas');
     this.el.className = 'roll';
+    // Focusable, and focused on touch: iOS Safari sends hardware-keyboard events
+    // only while something has focus (WebKit bug 149054), so shortcuts need this.
+    this.el.tabIndex = 0;
     this.ctx = this.el.getContext('2d')!;
     new ResizeObserver(() => this.resize()).observe(this.el);
     this.el.addEventListener('pointerdown', (e) => this.down(e));
@@ -139,6 +144,7 @@ export class PianoRoll {
   // ---- input ----
   private down(e: PointerEvent): void {
     e.preventDefault();
+    this.el.focus({ preventScroll: true });
     this.el.setPointerCapture(e.pointerId);
     const p = this.local(e);
     this.pointers.set(e.pointerId, p);
@@ -154,27 +160,29 @@ export class PianoRoll {
     }
     if (this.pointers.size > 2) return;
 
+    // Shift (or cmd/ctrl) adds to the selection, like the Multi button.
+    const add = this.multi || e.shiftKey || e.metaKey || e.ctrlKey;
     const hit = this.noteAt(p.x, p.y);
     if (hit) {
       const id = hit.note.id;
       const wasSelected = this.editor.selected.has(id);
       if (!wasSelected) {
-        if (this.multi) this.editor.toggle(id);
+        if (add) this.editor.toggle(id);
         else this.editor.selectOnly(id);
       }
       this.editor.dragStart();
       this.preview(hit.note.midi);
       this.gesture = {
         kind: hit.zone, x0: p.x, y0: p.y, anchor: { ...hit.note }, midi0: this.keyAt(p.x)?.midi ?? null,
-        moved: false, toggleOff: this.multi && wasSelected, lastMidi: hit.note.midi,
+        moved: false, toggleOff: add && wasSelected, lastMidi: hit.note.midi,
       };
       return;
     }
     const timer = window.setTimeout(() => {
-      if (this.gesture?.kind === 'pending') this.gesture = { kind: 'marquee', x0: p.x, y0: p.y, x: p.x, y: p.y };
+      if (this.gesture?.kind === 'pending') this.gesture = { kind: 'marquee', x0: p.x, y0: p.y, x: p.x, y: p.y, add };
       this.invalidate();
     }, HOLD_MS);
-    this.gesture = { kind: 'pending', x0: p.x, y0: p.y, timer };
+    this.gesture = { kind: 'pending', x0: p.x, y0: p.y, timer, add, mouse: e.pointerType === 'mouse' };
   }
 
   private move(e: PointerEvent): void {
@@ -196,7 +204,10 @@ export class PianoRoll {
       case 'pending':
         if (Math.hypot(p.x - g.x0, p.y - g.y0) < SLOP) return;
         clearTimeout(g.timer);
-        this.gesture = { kind: 'scroll', y0: g.y0, scroll0: this.scroll };
+        // Mouse/trackpad: dragging empty space selects (the wheel scrolls). Touch: it scrolls.
+        this.gesture = g.mouse || g.add
+          ? { kind: 'marquee', x0: g.x0, y0: g.y0, x: p.x, y: p.y, add: g.add }
+          : { kind: 'scroll', y0: g.y0, scroll0: this.scroll };
         this.move(e);
         return;
       case 'scroll':
@@ -250,7 +261,7 @@ export class PianoRoll {
           this.editor.addNote(key.midi, cell, this.length());
           this.preview(key.midi);
         } else {
-          if (!this.multi) this.editor.selectNone();
+          if (!g.add) this.editor.selectNone();
           this.editor.setCursor(cell);
         }
         return;
@@ -259,7 +270,7 @@ export class PianoRoll {
         const [b0, b1] = [this.beatAt(g.y0), this.beatAt(g.y)].sort((a, b) => a - b);
         const ka = this.keyAt(Math.min(g.x0, g.x)) ?? this.keys[0];
         const kb = this.keyAt(Math.max(g.x0, g.x)) ?? this.keys[this.keys.length - 1];
-        if (!cancelled && ka && kb) this.editor.selectRect(b0, b1, ka.midi, kb.midi, this.multi);
+        if (!cancelled && ka && kb) this.editor.selectRect(b0, b1, ka.midi, kb.midi, g.add);
         this.invalidate();
         return;
       }

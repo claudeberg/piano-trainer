@@ -88,7 +88,7 @@ button.danger { color: #ff8a8d; }
 .edtools {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px;
   align-items: center;
   padding: 6px 12px;
   border-top: 1px solid #2a2f3b;
@@ -103,13 +103,15 @@ button.danger { color: #ff8a8d; }
   white-space: nowrap;
   text-overflow: ellipsis;
   color: var(--muted);
+  margin-left: 12px;
 }
-.edtools #edUndo, .edtools #edRedo { min-width: 44px; font-size: 20px; line-height: 1; }
-#edPlay, #edRec { min-width: 88px; } /* Play/Stop labels differ in width; a fixed width keeps the row from re-wrapping */
+#edUndo, #edRedo { min-width: 44px; font-size: 20px; line-height: 1; }
+#edPlay { min-width: 104px; } /* fits "▶ Playback" and "■ Stop" */
+#edRec { min-width: 90px; }   /* fits "● Record" and "■ Stop" */ /* Play/Stop labels differ in width; a fixed width keeps the row from re-wrapping */
 .edtools input[type='range'] { width: 110px; }
 /* The keyboard is only an input device while editing: give the roll the room. */
 body.editing .kbd-wrap { height: clamp(140px, 26vh, 240px); }
-.roll { display: block; width: 100%; height: 100%; touch-action: none; }
+.roll { display: block; width: 100%; height: 100%; touch-action: none; outline: none; }
 button[aria-pressed='true'] { background: var(--right); border-color: var(--right); }
 #record[aria-pressed='true'], #edRec[aria-pressed='true'] { background: var(--bad); border-color: var(--bad); }
 button.link { background: none; border: none; color: var(--muted); text-decoration: underline; min-height: 0; padding: 0; }

@@ -35,8 +35,10 @@
     </header>
 
     <header class="bar editor">
-      <button id="edDone" type="button">‹ Done</button>
+      <button id="edDone" type="button" title="Leave the editor and practise this song">‹ Practice</button>
       <input id="edTitle" type="text" aria-label="Song title" maxlength="80" />
+      <button id="edUndo" type="button" title="Undo (⌘Z)" aria-label="Undo">↶</button>
+      <button id="edRedo" type="button" title="Redo (⇧⌘Z)" aria-label="Redo">↷</button>
       <label class="field">BPM <input id="edBpm" type="number" min="20" max="300" step="1" inputmode="numeric" /></label>
       <label class="field">Beats per bar <input id="edBeats" type="number" min="1" max="12" step="1" inputmode="numeric" /></label>
       <span class="spacer"></span>
@@ -47,9 +49,7 @@
     </header>
 
     <section class="edtools editor">
-      <button id="edUndo" type="button" title="Undo (⌘Z)" aria-label="Undo">↶</button>
-      <button id="edRedo" type="button" title="Redo (⇧⌘Z)" aria-label="Redo">↷</button>
-      <button id="edPlay" type="button" title="Play from the green line (space)">▶ Play</button>
+      <button id="edPlay" type="button" title="Hear the song from the green line (space)">▶ Playback</button>
       <button id="edRec" type="button" aria-pressed="false" title="Record the keys you play at the green line (R)">● Record</button>
       <span class="sep"></span>
       <label class="field">Snap <select id="edGrid"></select></label>
@@ -67,10 +67,10 @@
     </section>
 
     <section class="edtools editor">
-      <button id="edOctDown" type="button" data-sel title="⇧↓">−8va</button>
-      <button id="edDown" type="button" data-sel title="↓">−1</button>
-      <button id="edUp" type="button" data-sel title="↑">+1</button>
-      <button id="edOctUp" type="button" data-sel title="⇧↑">+8va</button>
+      <button id="edOctDown" type="button" data-sel title="⇧←">−8va</button>
+      <button id="edDown" type="button" data-sel title="←">−1</button>
+      <button id="edUp" type="button" data-sel title="→">+1</button>
+      <button id="edOctUp" type="button" data-sel title="⇧→">+8va</button>
       <button id="edQuant" type="button" title="Snap starts and lengths to the Snap value (selection, or the whole song)">Quantize</button>
       <span class="sep"></span>
       <div class="seg" role="group" aria-label="Hand">

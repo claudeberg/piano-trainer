@@ -45,15 +45,18 @@ microphone. Recordings of your playing can be turned into MIDI files.
 A piano roll above the keyboard: each key's notes are directly above it, time
 runs upwards, colour is the hand, opacity the velocity.
 
-- **● Record** (or R) records what you play at the green line, live; **■ Stop**
+- **▶ Playback** plays the song to you; **‹ Practice** goes to playing it
+  yourself. **● Record** (or R) records what you play at the green line, live; **■ Stop**
   ends the take (one undo step).
 - **Step input** (when not recording): play keys to add notes at the green line, which then moves on
   by **Length**; keys held together make a chord. **Rest** skips a length.
   Delete right after entering steps the line back.
-- **Touch**: tap a note to select it (**Multi** adds/removes instead); drag it
+- **Touch**: tap a note to select it (**Multi**, or Shift/⌘ with a keyboard,
+  adds/removes instead); drag it
   to move in time and pitch; drag its top edge to change length; tap empty
   space to place the green line; double-tap to add a note; drag to scroll;
-  hold then drag to select a rectangle; pinch to zoom.
+  hold then drag to select a rectangle; pinch to zoom. With a mouse or
+  trackpad, dragging empty space selects a rectangle and scrolling scrolls.
 - **Edit**: undo/redo, cut/copy/paste (at the green line), duplicate,
   delete, transpose ±1/±12, quantize to **Snap** (selection or whole song),
   left/right hand, velocity. **Snap** applies to moving and resizing.
@@ -61,8 +64,8 @@ runs upwards, colour is the hand, opacity the velocity.
   song's tempo, so beats line up in other apps; import reads beats from the
   file's ticks and its first tempo; time signatures are not read: 4/4).
 - **Keys ◀ ▶ − +** shift and widen the keyboard.
-- Hardware keyboard: ⌘Z / ⇧⌘Z, ⌘A/C/X/V/D, Delete, arrows (↑↓ transpose,
-  ⇧ for octaves; ←→ nudge by Snap), Space plays, Esc deselects.
+- Hardware keyboard: ⌘Z / ⇧⌘Z, ⌘A/C/X/V/D, Delete, arrows as on screen (←→ pitch,
+  ⇧ for octaves; ↑↓ later/earlier by Snap), R records, Space plays, Esc deselects.
 - **Any octave** accepts the right note name in any octave.
 - `?debug` in the URL logs every detection to the browser console.
 - On iPad, *Share → Add to Home Screen* runs it full-screen.
