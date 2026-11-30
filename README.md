@@ -6,7 +6,7 @@ Wait-mode piano practice for iPad (works in any modern browser). Notes fall
 towards the keyboard, one bar per note above its key (right hand blue, left
 hand orange). The song waits until the notes resting on the keyboard are
 played, on the screen keyboard or on a real piano heard through the
-microphone. Recordings of your playing can be turned into MIDI files.
+microphone. Record what you play, on screen or on a real piano, into songs you can edit, practise and export as MIDI.
 
 ## Use
 
@@ -48,8 +48,8 @@ A piano roll above the keyboard: each key's notes are directly above it, time
 runs upwards, colour is the hand, opacity the velocity.
 
 - **▶ Playback** plays the song to you; **‹ Practice** goes to playing it
-  yourself. **● Record** (or R) records what you play at the green line, live; **■ Stop**
-  ends the take (one undo step).
+  yourself. **● Record** (or R) records what you play at the green line, live,
+  from the screen keys and the piano; **■ Stop** ends the take (one undo step).
 - **Step input** (when not recording): play keys to add notes at the green line, which then moves on
   by **Length**; keys held together make a chord. **Rest** skips a length.
   Delete right after entering steps the line back.
@@ -93,8 +93,10 @@ audio or ML code), following published methods:
 - **Adaptation**: templates start from real Yamaha C5 recordings (Salamander
   Grand Piano) and move towards your piano from confirmed notes
   (score-informed dictionary learning, Ewert, Wang, Müller & Sandler 2016).
-- **Record → MIDI**: the same detector on all 88 keys, plus overtone-ghost
-  removal; note ends from frame-wise NMF. MIDI writer/reader per SMF 1.0.
+- **Recording the piano**: the same detector on all 88 keys, streamed (a Web
+  Worker) so notes appear while you play; neighbourhood, overtone-ghost and
+  chord-balance rules; note ends from frame-wise NMF. Runs at ~0.44× real time
+  on one 2.3 GHz server core. MIDI writer/reader per SMF 1.0.
 
 ### Measured (tests)
 
@@ -108,8 +110,9 @@ for other pianos. Listen to examples via `npm run fixtures` + the tests.
 | Same at 10× room noise; 48 kHz mic chain | complete, 0 false mistakes |
 | Mistakes rejected: wrong note, missing / semitone-off chord note, held note not re-struck | all |
 | Response after a strike (median) | 163 ms |
-| Record → MIDI, onset F1 (songs) | 0.86–0.92 |
-| Record → MIDI, Lang Lang Liszt excerpt (other piano, pedal) | 0.27 |
+| Recording the piano, onset F1 (songs) | 0.90–0.96 (precision 0.97–1.00) |
+| Recording the piano, Lang Lang Liszt excerpt (other piano, pedal) | 0.29 |
+| Wait mode, app's own synth (offline render), all 7 songs both hands | every step, 0–1 false mistakes; same through a 250 Hz high-pass (small speaker) |
 | Wait mode on a different (synthetic) timbre, uncalibrated | several songs stall: calibrate |
 | Live CPU cost | 2.4 ms per 23 ms frame here (~10 %) |
 
