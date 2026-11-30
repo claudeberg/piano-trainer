@@ -14,11 +14,12 @@ import { roundRect } from './canvas';
  *   drag note top     change the length of the selection
  *   tap empty         clear the selection, put the step cursor there
  *   double-tap empty  add a note there
- *   drag empty        scroll
+ *   drag empty        scroll: up/down through time, sideways through the keys
  *   hold empty, drag  select notes in a rectangle
  * Mouse/trackpad: dragging empty space selects a rectangle, the wheel scrolls.
  * Shift (or cmd/ctrl) adds to the selection: click toggles a note, drag adds a rectangle.
- * Two fingers: pinch to zoom time. Mouse wheel scrolls, ctrl+wheel zooms.
+ * Two fingers: pinch up/down zooms time, sideways shows more or fewer keys.
+ * Mouse wheel / trackpad scrolls both ways (shift+wheel sideways), ctrl+wheel zooms time.
  */
 const COLOURS = { R: '#4f8cff', L: '#f2a03d', cursor: '#2fbf71', playhead: '#e5484d' };
 /** Finger travel (CSS px) below which a touch is a tap. */
@@ -37,10 +38,21 @@ const MAX_PPB = 400;
 
 type Gesture =
   | { kind: 'pending'; x0: number; y0: number; timer: number; add: boolean; mouse: boolean }
-  | { kind: 'scroll'; y0: number; scroll0: number }
+  | { kind: 'scroll'; y0: number; scroll0: number; lastX: number }
   | { kind: 'marquee'; x0: number; y0: number; x: number; y: number; add: boolean }
   | { kind: 'move' | 'resize'; x0: number; y0: number; anchor: EditNote; midi0: number | null; moved: boolean; toggleOff: boolean; lastMidi: number }
-  | { kind: 'pinch'; d0: number; ppb0: number; beat: number };
+  | { kind: 'pinch'; dx0: number; dy0: number; ppb0: number; beat: number };
+
+/** Sideways movement is passed out: the keys shown belong to the panel and the keyboard. */
+export interface KeyNav {
+  /** Scroll the keys by this many CSS px (positive: finger moved right, show lower keys). */
+  pan(dx: number): void;
+  /** Start of a sideways pinch, then the spread relative to its start, centred at x (0..1 of the width). */
+  zoomStart(): void;
+  zoom(factor: number, x: number): void;
+}
+/** Finger spread (CSS px) along an axis below which a pinch does not zoom that axis. */
+const PINCH_AXIS_MIN = 40;
 
 export class PianoRoll {
   readonly el: HTMLCanvasElement;
@@ -62,6 +74,7 @@ export class PianoRoll {
     /** Note length for notes added by double tap. */
     private readonly length: () => number,
     private readonly preview: (midi: number) => void,
+    private readonly nav: KeyNav,
   ) {
     this.el = document.createElement('canvas');
     this.el.className = 'roll';
@@ -155,7 +168,8 @@ export class PianoRoll {
       if (g && g.kind !== 'pending' && g.kind !== 'scroll') return;
       if (g?.kind === 'pending') clearTimeout(g.timer);
       const [a, b] = [...this.pointers.values()];
-      this.gesture = { kind: 'pinch', d0: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), ppb0: this.ppb, beat: this.beatAt((a.y + b.y) / 2) };
+      this.gesture = { kind: 'pinch', dx0: Math.abs(a.x - b.x), dy0: Math.abs(a.y - b.y), ppb0: this.ppb, beat: this.beatAt((a.y + b.y) / 2) };
+      this.nav.zoomStart();
       return;
     }
     if (this.pointers.size > 2) return;
@@ -195,9 +209,12 @@ export class PianoRoll {
       case 'pinch': {
         if (this.pointers.size < 2) return;
         const [a, b] = [...this.pointers.values()];
-        const d = Math.hypot(a.x - b.x, a.y - b.y);
-        this.ppb = Math.max(MIN_PPB, Math.min(MAX_PPB, (g.ppb0 * d) / g.d0));
-        this.scroll = Math.max(-0.5, g.beat - (this.el.clientHeight - (a.y + b.y) / 2) / this.ppb);
+        // Each axis zooms on its own: up/down spread zooms time, sideways spread the keys.
+        if (g.dy0 >= PINCH_AXIS_MIN) {
+          this.ppb = Math.max(MIN_PPB, Math.min(MAX_PPB, (g.ppb0 * Math.abs(a.y - b.y)) / g.dy0));
+          this.scroll = Math.max(-0.5, g.beat - (this.el.clientHeight - (a.y + b.y) / 2) / this.ppb);
+        }
+        if (g.dx0 >= PINCH_AXIS_MIN) this.nav.zoom(Math.abs(a.x - b.x) / g.dx0, (a.x + b.x) / 2 / this.el.clientWidth);
         this.invalidate();
         return;
       }
@@ -207,11 +224,13 @@ export class PianoRoll {
         // Mouse/trackpad: dragging empty space selects (the wheel scrolls). Touch: it scrolls.
         this.gesture = g.mouse || g.add
           ? { kind: 'marquee', x0: g.x0, y0: g.y0, x: p.x, y: p.y, add: g.add }
-          : { kind: 'scroll', y0: g.y0, scroll0: this.scroll };
+          : { kind: 'scroll', y0: g.y0, scroll0: this.scroll, lastX: g.x0 };
         this.move(e);
         return;
       case 'scroll':
         this.scroll = Math.max(-0.5, g.scroll0 + (p.y - g.y0) / this.ppb);
+        this.nav.pan(p.x - g.lastX);
+        g.lastX = p.x;
         this.invalidate();
         return;
       case 'marquee':
@@ -294,8 +313,11 @@ export class PianoRoll {
       const y = this.local(e).y, beat = this.beatAt(y);
       this.ppb = Math.max(MIN_PPB, Math.min(MAX_PPB, this.ppb * Math.exp(-e.deltaY / 200)));
       this.scroll = Math.max(-0.5, beat - (this.el.clientHeight - y) / this.ppb);
+    } else if (e.shiftKey && !e.deltaX) {
+      this.nav.pan(-e.deltaY); // mouse wheel with shift: sideways
     } else {
       this.scroll = Math.max(-0.5, this.scroll - e.deltaY / this.ppb);
+      if (e.deltaX) this.nav.pan(-e.deltaX); // trackpad swipe sideways
     }
     this.invalidate();
   }
@@ -372,6 +394,15 @@ export class PianoRoll {
       c.beginPath(); c.moveTo(0, y - 6); c.lineTo(8, y); c.lineTo(0, y + 6); c.fill();
     };
     line(this.editor.cursor, COLOURS.cursor);
+    {
+      const y = Math.round(this.yOf(this.editor.cursor));
+      if (y > 14 && y < H + 2) {
+        c.fillStyle = COLOURS.cursor;
+        c.textAlign = 'left';
+        c.textBaseline = 'bottom';
+        c.fillText('next note goes here', 22, y - 3); // clear of the bar number at x = 3
+      }
+    }
     if (this.playhead !== null) line(this.playhead, COLOURS.playhead);
 
     const g = this.gesture;

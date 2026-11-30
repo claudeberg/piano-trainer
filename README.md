@@ -55,7 +55,7 @@ runs upwards, colour is the hand, opacity the velocity.
   adds/removes instead); drag it
   to move in time and pitch; drag its top edge to change length; tap empty
   space to place the green line; double-tap to add a note; drag to scroll;
-  hold then drag to select a rectangle; pinch to zoom. With a mouse or
+  hold then drag to select a rectangle; pinch up/down to zoom time. With a mouse or
   trackpad, dragging empty space selects a rectangle and scrolling scrolls.
 - **Edit**: undo/redo, cut/copy/paste (at the green line), duplicate,
   delete, transpose ±1/±12, quantize to **Snap** (selection or whole song),
@@ -63,7 +63,8 @@ runs upwards, colour is the hand, opacity the velocity.
 - **Song**: title, BPM, beats per bar, MIDI import/export (export writes the
   song's tempo, so beats line up in other apps; import reads beats from the
   file's ticks and its first tempo; time signatures are not read: 4/4).
-- **Keys ◀ ▶ − +** shift and widen the keyboard.
+- **Keys shown**: drag sideways (or swipe sideways on a trackpad, shift+wheel)
+  to scroll through the keys; pinch sideways for more or fewer keys.
 - Hardware keyboard: ⌘Z / ⇧⌘Z, ⌘A/C/X/V/D, Delete, arrows as on screen (←→ pitch,
   ⇧ for octaves; ↑↓ later/earlier by Snap), R records, Space plays, Esc deselects.
 - **Any octave** accepts the right note name in any octave.

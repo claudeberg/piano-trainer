@@ -18,7 +18,28 @@ const LENGTHS: [string, number][] = [
 ];
 /** Range shown when a song is opened: C3..B5 plus whatever the song uses. */
 const DEFAULT_LOW = 48, DEFAULT_HIGH = 83;
-const MIN_KEYS = 24;
+/** Fewest and most white keys shown (8 = one octave and a key; 52 = the whole piano). */
+const MIN_WHITES = 8;
+const MAX_WHITES = 52;
+const WHITE = new Set([0, 2, 4, 5, 7, 9, 11]);
+const isWhite = (m: number) => WHITE.has(m % 12);
+/** White keys from low to high inclusive. */
+function whitesIn(low: number, high: number): number {
+  let n = 0;
+  for (let m = low; m <= high; m++) if (isWhite(m)) n++;
+  return n;
+}
+/** The white key n white keys above (n < 0: below) a white key. */
+function stepWhite(m: number, n: number): number {
+  const dir = Math.sign(n);
+  for (let k = Math.abs(n); k > 0;) { m += dir; if (isWhite(m)) k--; }
+  return m;
+}
+/** Lowest white key such that `count` white keys from it stay on the piano (A0..C8). */
+function clampWhite(low: number, count: number): number {
+  const top = stepWhite(HIGHEST, -(count - 1));
+  return Math.max(LOWEST, Math.min(top, low));
+}
 /** Saving is deferred while dragging; this is the delay after the last change. */
 const SAVE_DELAY_MS = 300;
 
@@ -92,10 +113,6 @@ export class EditorPanel {
     on('edQuant', () => this.ed.quantize(this.grid));
     on('edHandL', () => this.ed.setHand('L'));
     on('edHandR', () => this.ed.setHand('R'));
-    on('edKeysDown', () => this.shiftKeys(-12));
-    on('edKeysUp', () => this.shiftKeys(12));
-    on('edKeysLess', () => this.resizeKeys(-12));
-    on('edKeysMore', () => this.resizeKeys(12));
     on('edExport', () => download(exportMidi(this.ed.song), 'audio/midi', `${fileStamp(this.ed.song.title)}.mid`));
     on('edImport', () => $<HTMLInputElement>('edFile').click());
     on('edDelete', () => {
@@ -154,7 +171,11 @@ export class EditorPanel {
     // Green line after the last note, on the grid, so step input continues the song in time.
     this.editor.cursor = this.gridCeil(this.editor.end);
     this.roll?.el.remove();
-    this.roll = new PianoRoll(this.editor, () => this.length, (m) => this.preview(m));
+    this.roll = new PianoRoll(this.editor, () => this.length, (m) => this.preview(m), {
+      pan: (dx) => this.panKeys(dx),
+      zoomStart: () => { this.zoomFrom = [this.low, this.high]; },
+      zoom: (f, x) => this.zoomKeys(f, x),
+    });
     this.roll.setGrid(this.grid);
     this.roll.setMulti(this.multi);
     stage.prepend(this.roll.el);
@@ -285,16 +306,37 @@ export class EditorPanel {
     this.refresh();
   }
 
-  /** Move the visible keys by an octave, keeping the span. */
-  private shiftKeys(by: number): void {
-    const span = this.high - this.low;
-    const low = Math.max(LOWEST, Math.min(HIGHEST - span, this.low + by));
-    this.setKeys(low, low + span);
+  // ---- which keys are shown: scrolled and zoomed by white keys ----
+  private panRest = 0;
+  private zoomFrom: [number, number] = [DEFAULT_LOW, DEFAULT_HIGH];
+
+  /** Sideways scroll: whole white keys, with the remainder carried to the next move. */
+  private panKeys(dx: number): void {
+    const w = this.roll?.el.clientWidth ?? 0;
+    if (!w) return;
+    this.panRest += dx;
+    // At an end of the piano, movement further that way is dropped, not stored up.
+    if ((this.panRest > 0 && this.low <= LOWEST) || (this.panRest < 0 && this.high >= HIGHEST)) { this.panRest = 0; return; }
+    const keyW = w / whitesIn(this.low, this.high);
+    const n = Math.trunc(this.panRest / keyW);
+    if (!n) return;
+    this.panRest -= n * keyW;
+    // Finger moving right pulls lower keys into view.
+    const want = stepWhite(this.low, -n);
+    const low = clampWhite(want, whitesIn(this.low, this.high));
+    if (low !== want) this.panRest = 0; // hit an end: the rest of the fling is dropped
+    this.setKeys(low, stepWhite(low, whitesIn(this.low, this.high) - 1));
   }
 
-  private resizeKeys(by: number): void {
-    const high = Math.max(this.low + MIN_KEYS - 1, Math.min(HIGHEST, this.high + by));
-    this.setKeys(this.low, high);
+  /** Sideways pinch: spread fingers = fewer, wider keys; the key under the fingers stays put. */
+  private zoomKeys(factor: number, x: number): void {
+    const [lo0, hi0] = this.zoomFrom;
+    const n0 = whitesIn(lo0, hi0);
+    const n = Math.max(MIN_WHITES, Math.min(MAX_WHITES, Math.round(n0 / factor)));
+    if (n === whitesIn(this.low, this.high)) return;
+    const centre = stepWhite(lo0, Math.round(x * n0 - 0.5));
+    const low = clampWhite(stepWhite(centre, -Math.round(x * n - 0.5)), n);
+    this.setKeys(low, stepWhite(low, n - 1));
   }
 
   private togglePlay(): void {
@@ -369,10 +411,6 @@ export class EditorPanel {
     $<HTMLButtonElement>('edRedo').disabled = !ed.canRedo;
     $<HTMLButtonElement>('edPaste').disabled = !ed.canPaste;
     $<HTMLButtonElement>('edQuant').disabled = this.grid === 0 || !ed.notes.length;
-    $<HTMLButtonElement>('edKeysLess').disabled = this.high - this.low + 1 <= MIN_KEYS;
-    $<HTMLButtonElement>('edKeysDown').disabled = this.low <= LOWEST;
-    $<HTMLButtonElement>('edKeysUp').disabled = this.high >= HIGHEST;
-    $<HTMLButtonElement>('edKeysMore').disabled = this.high >= HIGHEST;
     for (const el of document.querySelectorAll<HTMLButtonElement | HTMLInputElement>('.edtools [data-sel]')) el.disabled = sel.length === 0;
     $('edMulti').setAttribute('aria-pressed', String(this.multi));
     $('edPlay').textContent = this.player?.playing ? '■ Stop' : '▶ Playback';
@@ -392,6 +430,6 @@ export class EditorPanel {
       ? (this.rec.t0 === null ? 'Recording: starts at your first note' : 'Recording…')
       : sel.length
       ? `${sel.length} selected`
-      : ed.notes.length ? 'Play keys to add notes at the green line' : 'Play keys to add notes at the green line, or double-tap the grid';
+      : `Tap a key: adds a ${LENGTHS.find(([, v]) => v === this.length)?.[0] ?? ''} note at the green line. ● Record plays live.`;
   }
 }
