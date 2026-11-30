@@ -536,19 +536,23 @@ async function setMode(m: Mode): Promise<void> {
 }
 
 /**
- * A note heard from the piano in free play. Its key is lit and its bar grows
- * from when the start arrives until the end arrives, so the two match (both
- * appear the listener's delay, ~0.2 s, after the piano; the length is right).
+ * A note heard from the piano in free play, at `ms`: when it actually started
+ * or ended on the piano (performance.now() clock), from the listener's event
+ * time. Its bar is drawn from those times, so it sits where the note was played
+ * and is as long as it sounded (an end dated back to when the room went quiet
+ * shortens it then). Its key is lit from when the start arrives to when the end
+ * arrives (the listener's delay, ~0.2 s, after the piano): it cannot light up
+ * in the past.
  */
-function onFreeEvent(e: LiveEvent): void {
+function onFreeEvent(e: LiveEvent, ms: number): void {
   if (e.type === 'off') {
-    rising.noteOff(e.midi, 'mic');
+    rising.noteOff(e.midi, 'mic', ms);
     keyboard.setSounding(e.midi, false);
     return;
   }
   // The iPad hears its own speaker: a note heard while the screen keys sound is that.
   if (engine.current?.isSounding()) return;
-  rising.noteOn(e.midi, 'mic');
+  rising.noteOn(e.midi, 'mic', ms);
   keyboard.setSounding(e.midi, true);
 }
 
