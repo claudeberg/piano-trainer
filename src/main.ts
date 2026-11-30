@@ -169,9 +169,9 @@ bindPointers(falling.el, {
       if (Math.abs(dy) < SCRUB_SLOP_PX) return;
       scrub.active = true;
       conductor.scrubStart();
+      kick(); // drawn by the frame loop: drawing from the touch handler did not show on iPad until the touch ended
     }
     conductor.scrubTo(scrub.beat0 + dy * falling.beatsPerPx); // finger down: later notes come down
-    falling.draw(conductor.beat);
   },
   up: (e) => {
     if (scrub?.id !== e.pointerId) return;
@@ -196,11 +196,10 @@ falling.el.addEventListener('wheel', (e) => {
   if (e.ctrlKey) return; // pinch: handled (blocked) by disableZoom
   e.preventDefault();
   if (scrub) return; // a finger is already dragging
-  if (!wheelTimer) conductor.scrubStart();
+  if (!wheelTimer) { conductor.scrubStart(); kick(); }
   clearTimeout(wheelTimer);
   const dy = e.deltaMode === 1 ? e.deltaY * WHEEL_LINE_PX : e.deltaY;
   conductor.scrubTo(conductor.beat - dy * falling.beatsPerPx);
-  falling.draw(conductor.beat);
   wheelTimer = window.setTimeout(() => {
     wheelTimer = 0;
     conductor.scrubEnd();
