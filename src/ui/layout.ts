@@ -85,6 +85,21 @@ export function moveEnd(range: [number, number], end: 'low' | 'high', stop: numb
   return [low, high];
 }
 
+/**
+ * Move a whole range by `octaves` (negative = down), keeping its ends on
+ * stops: each end moves the same number of stops, clamped as a pair at the
+ * piano's ends. A0 and C8 count as stops, so a range reaching one of them
+ * gains or loses those 3 or 1 extra keys when it moves away or back. A range
+ * not on stops (fitted to a song) is first widened to the stops around it.
+ */
+export function panRange(range: [number, number], octaves: number): [number, number] {
+  const li = LOW_STOPS.reduce((best, s, i) => (s <= range[0] ? i : best), 0);
+  const found = HIGH_STOPS.findIndex((s) => s >= range[1]);
+  const hi = found < 0 ? HIGH_STOPS.length - 1 : found;
+  const k = Math.max(-Math.min(li, hi), Math.min(octaves, LOW_STOPS.length - 1 - Math.max(li, hi)));
+  return [LOW_STOPS[li + k], HIGH_STOPS[hi + k]];
+}
+
 export function isValidRange(low: unknown, high: unknown): boolean {
   return LOW_STOPS.includes(low as number) && HIGH_STOPS.includes(high as number)
     && (high as number) - (low as number) + 1 >= MIN_SPAN;
