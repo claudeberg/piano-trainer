@@ -7,7 +7,7 @@ import { SAMPLE_RATE } from '../src/audio/spectrum';
 import { SONGS } from '../src/music/songs';
 import { type Hand } from '../src/music/score';
 import { haveFixtures, SalamanderPiano } from './real';
-import { listen, performance } from './listen.real.test';
+import { listen, performance } from './listen.helpers';
 import * as H from './listen.room.helpers';
 
 const SR = SAMPLE_RATE;
