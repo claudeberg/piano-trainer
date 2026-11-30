@@ -1,5 +1,6 @@
 import type { NoteOnset } from './noteDetector';
 import type { PracticeSession, PlayResult } from '../practice';
+import type { Timing } from '../timing';
 
 /**
  * Score-informed wait mode: decides which notes to model each frame and turns
@@ -43,7 +44,13 @@ const NEIGHBOUR = 2;
 /** Onsets this close in time (s) belong to the same strike. */
 const SAME_ONSET_S = 0.03;
 
-export interface DriverMove { midi: number; t: number; result: PlayResult }
+export interface DriverMove {
+  midi: number;
+  t: number;
+  result: PlayResult;
+  /** How a counted note was timed (only with timing rules). */
+  timing?: Timing | null;
+}
 
 /** Called with notes the score confirms were struck at time t, so templates can adapt. */
 export type Learn = (notes: readonly number[], t: number, others: readonly number[], rate: number) => void;
@@ -74,8 +81,17 @@ export class WaitDriver {
     return [...set];
   }
 
-  feed(onsets: readonly NoteOnset[]): DriverMove[] {
+  /**
+   * now: the listener's current time (s, same clock as onset t). A note is
+   * judged as struck at its onset, now - t seconds before it was detected.
+   */
+  feed(onsets: readonly NoteOnset[], now?: number): DriverMove[] {
     const moves: DriverMove[] = [];
+    const play = (midi: number, t: number) => {
+      const result = this.session.play(midi, now === undefined ? 0 : Math.max(0, now - t));
+      moves.push({ midi, t, result, timing: this.session.lastTiming });
+      return result;
+    };
     const latest = onsets.reduce((t, o) => Math.max(t, o.t), -Infinity);
     this.credited = this.credited.filter((c) => latest - c.t <= 1);
     for (const o of onsets) {
@@ -90,11 +106,11 @@ export class WaitDriver {
       if (s.remaining.includes(o.midi)) {
         if (o.gain >= CREDIT_GAIN) {
           const uppers = s.remaining.filter((m) => m === o.midi + 12 || m === o.midi + 24);
-          moves.push({ midi: o.midi, t: o.t, result: s.play(o.midi) });
+          play(o.midi, o.t);
           this.credited.push({ midi: o.midi, t: o.t });
           for (const u of uppers) {
             if (s.finished || !s.remaining.includes(u)) continue;
-            moves.push({ midi: u, t: o.t, result: s.play(u) });
+            play(u, o.t);
             this.credited.push({ midi: u, t: o.t });
           }
           this.learn?.([o.midi], o.t, this.recent(), ONLINE_RATE);
@@ -104,7 +120,7 @@ export class WaitDriver {
       if (o.gain < WRONG_GAIN) continue;
       const related = [...s.remaining, ...this.recent()].some((n) => RELATED.has(Math.abs(n - o.midi)));
       if (related) continue;
-      moves.push({ midi: o.midi, t: o.t, result: s.play(o.midi) });
+      play(o.midi, o.t);
     }
     return moves;
   }

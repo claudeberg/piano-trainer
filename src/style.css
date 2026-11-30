@@ -191,6 +191,26 @@ body:not(.editing) .roll { display: none; }
 .key.correct { background: var(--ok) !important; }
 .key.wrong { background: var(--bad) !important; }
 .key.correct .label, .key.wrong .label { visibility: visible; color: #fff; }
+/* Timing marks: right note outside the timing window. */
+.key.early { background: #e6c229 !important; }
+.key.late { background: #b06cf0 !important; }
+.key.early .label, .key.late .label { visibility: visible; color: #111; }
+.key.early::before, .key.late::before {
+  position: absolute; top: 6px; left: 0; right: 0; text-align: center;
+  font-size: 11px; font-weight: 700; color: #111; pointer-events: none;
+}
+.key.early::before { content: 'early'; }
+.key.late::before { content: 'late'; }
+
+/* --- timing panel --- */
+.timingpanel { display: flex; align-items: flex-end; gap: 12px; padding: 8px 12px; background: var(--panel); }
+.timingpanel[hidden] { display: none; }
+.tp-grid { flex: 1; display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; align-items: center; }
+.tp-label { color: var(--muted); }
+.tp-grid .seg { justify-self: start; }
+.tp-speed { display: flex; align-items: center; gap: 10px; }
+.tp-speed input { width: min(320px, 50vw); height: 44px; }
+.tp-speed output { font-variant-numeric: tabular-nums; min-width: 4ch; }
 
 .status .outside { color: var(--left); }
 .outside[hidden], .rangepicker[hidden] { display: none; }
@@ -237,3 +257,7 @@ button.primary { background: var(--right); border-color: var(--right); }
 .rp-handle.drag::before { background: #7aa8ff; }
 .rp-row { display: flex; align-items: center; gap: 10px; }
 .rp-label { flex: 1; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* Wide screens: two settings per row, so the panel takes less height from the notes. */
+@media (min-width: 900px) {
+  .tp-grid { grid-template-columns: max-content max-content max-content 1fr; }
+}

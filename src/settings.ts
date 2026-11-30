@@ -2,6 +2,7 @@
 // mode, embedded frames), so every access is guarded and falls back.
 import type { Hand } from './music/score';
 import { isValidRange } from './ui/layout';
+import { DEFAULT_TIMING, WINDOW_CHOICES, SPEED_MIN, SPEED_MAX, type TimingOptions } from './timing';
 
 export type HandChoice = 'L' | 'R' | 'LR';
 /** Record the on-screen keys directly, or a real piano through the microphone. */
@@ -12,8 +13,10 @@ export interface Settings {
   hands: HandChoice;
   ignoreOctave: boolean;
   recSource: RecordSource;
-  /** Notes speed up to reach a step played before it arrived. Off: they always fall at tempo. */
-  catchUp: boolean;
+  /** Early/late rules, timing window and speed (see timing.ts). */
+  timing: TimingOptions;
+  /** Show early / on time / late on each counted note, and totals at the end. */
+  timingMarks: boolean;
   /** Keyboard range: fitted to each song, or a fixed low..high (MIDI, inclusive). */
   keys: KeyRange;
 }
@@ -23,7 +26,8 @@ export interface KeyRange { fit: boolean; low: number; high: number }
 const KEY = 'piano-trainer.settings.v2';
 const TEMPLATES_KEY = 'piano-trainer.templates.v1';
 const DEFAULTS: Settings = {
-  songId: 'c-scale', hands: 'LR', ignoreOctave: false, recSource: 'keys', catchUp: false,
+  songId: 'c-scale', hands: 'LR', ignoreOctave: false, recSource: 'keys',
+  timing: { ...DEFAULT_TIMING }, timingMarks: false,
   keys: { fit: true, low: 48, high: 83 }, // C3..B5 when first switched off "fit"
 };
 
@@ -39,14 +43,27 @@ export function loadSettings(): Settings {
       hands: p.hands === 'L' || p.hands === 'R' || p.hands === 'LR' ? p.hands : DEFAULTS.hands,
       ignoreOctave: typeof p.ignoreOctave === 'boolean' ? p.ignoreOctave : DEFAULTS.ignoreOctave,
       recSource: p.recSource === 'keys' || p.recSource === 'mic' ? p.recSource : DEFAULTS.recSource,
-      catchUp: typeof p.catchUp === 'boolean' ? p.catchUp : DEFAULTS.catchUp,
+      timing: loadTiming(p as Partial<Settings> & { catchUp?: unknown }),
+      timingMarks: typeof p.timingMarks === 'boolean' ? p.timingMarks : DEFAULTS.timingMarks,
       keys: p.keys && typeof p.keys.fit === 'boolean' && isValidRange(p.keys.low, p.keys.high)
         ? { fit: p.keys.fit, low: p.keys.low, high: p.keys.high }
         : { ...DEFAULTS.keys },
     };
   } catch {
-    return { ...DEFAULTS, keys: { ...DEFAULTS.keys } };
+    return { ...DEFAULTS, keys: { ...DEFAULTS.keys }, timing: { ...DEFAULT_TIMING } };
   }
+}
+
+function loadTiming(p: Partial<Settings> & { catchUp?: unknown }): TimingOptions {
+  const t: Partial<TimingOptions> = p.timing ?? {};
+  return {
+    // The earlier "Catch up" checkbox maps onto early press = catch-up.
+    early: t.early === 'nothing' || t.early === 'catchup' || t.early === 'miss' ? t.early
+      : p.catchUp === true ? 'catchup' : DEFAULT_TIMING.early,
+    late: t.late === 'wait' || t.late === 'wait1' || t.late === 'miss' ? t.late : DEFAULT_TIMING.late,
+    windowS: (WINDOW_CHOICES as readonly number[]).includes(t.windowS as number) ? t.windowS! : DEFAULT_TIMING.windowS,
+    speed: typeof t.speed === 'number' && t.speed >= SPEED_MIN && t.speed <= SPEED_MAX ? t.speed : DEFAULT_TIMING.speed,
+  };
 }
 
 export function saveSettings(s: Settings): void {

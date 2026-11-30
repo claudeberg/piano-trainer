@@ -1,4 +1,5 @@
 import type { Step } from './music/score';
+import type { GateVerdict, Timing } from './timing';
 
 // Wait-mode practice: holds the current step and advances only when every
 // note of that step has been played (in any order).
@@ -9,7 +10,15 @@ export type PlayResult =
   | 'done'     // the last step is complete
   | 'repeat'   // a note of this step that was already played
   | 'wrong'
-  | 'ignored'; // song already finished
+  | 'missed'   // a right note pressed too early with "early press: miss": the step was skipped
+  | 'ignored'; // song already finished, or a right note pressed too early with "early press: nothing"
+
+/** Timing rules applied to right notes (see Conductor). */
+export interface PlayGate {
+  gate(latencyS: number): GateVerdict;
+  record(timing: Timing): void;
+  miss(): void;
+}
 
 export interface PracticeOptions {
   /** Accept the right note name in any octave. */
@@ -20,6 +29,10 @@ export class PracticeSession {
   private index = 0;
   private mistakeCount = 0;
   private played = new Set<number>(); // MIDI notes of the current step already satisfied
+  /** Timing rules; without one every right note counts whenever it is pressed. */
+  timing: PlayGate | null = null;
+  /** How the last counted note was timed (null without timing rules). */
+  lastTiming: Timing | null = null;
 
   constructor(readonly steps: readonly Step[], public options: PracticeOptions) {
     if (steps.length === 0) throw new Error('Song has no notes');
@@ -38,7 +51,9 @@ export class PracticeSession {
 
   isPlayed(midi: number): boolean { return this.played.has(midi); }
 
-  play(midi: number): PlayResult {
+  /** latencyS: how long ago the press really happened (microphone detection delay). */
+  play(midi: number, latencyS = 0): PlayResult {
+    this.lastTiming = null;
     const step = this.current;
     if (!step) return 'ignored';
     // Prefer an unplayed match: with "any octave", C3 and C4 in one step
@@ -50,11 +65,25 @@ export class PracticeSession {
       return 'wrong';
     }
     if (this.played.has(match.midi)) return 'repeat';
+    if (this.timing) {
+      const v = this.timing.gate(latencyS);
+      if (v.action === 'ignore') return 'ignored';
+      if (v.action === 'miss') { this.timing.miss(); return 'missed'; }
+      this.timing.record(v.timing);
+      this.lastTiming = v.timing;
+    }
     this.played.add(match.midi);
     if (this.remaining.length > 0) return 'partial';
     this.index++;
     this.played.clear();
     return this.finished ? 'done' : 'step';
+  }
+
+  /** Move past the current step without playing it (a missed step). */
+  skip(): void {
+    if (this.finished) return;
+    this.index++;
+    this.played.clear();
   }
 
   restart(): void {

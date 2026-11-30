@@ -23,7 +23,7 @@
       </div>
       <button id="restart" type="button">Restart</button>
       <label class="toggle"><input id="octave" type="checkbox" /> Any octave</label>
-      <label class="toggle"><input id="catchup" type="checkbox" /> Catch up</label>
+      <button id="timingBtn" type="button" aria-pressed="false">Timing</button>
       <button id="keys" type="button" aria-pressed="false">Keys</button>
       <button id="listen" type="button" aria-pressed="false" class="push-right">🎤 Listen</button>
       <button id="calibrate" type="button" aria-pressed="false">Calibrate</button>
@@ -89,6 +89,7 @@
     <section class="status practice">
       <span id="progress"></span>
       <span id="mistakes"></span>
+      <span id="missed" hidden></span>
       <span id="mode" class="mode"></span>
       <div id="meter" class="meter" hidden aria-hidden="true"><div id="level" class="level"></div></div>
       <span id="outside" class="outside" hidden></span>

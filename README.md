@@ -10,6 +10,22 @@ microphone. Recordings of your playing can be turned into MIDI files.
 
 - **Song** and **Left / Right / Both** choose what to practise.
 - **🎤 Listen** listens to a real piano (allow the microphone).
+- **Timing** sets how strict the song is, and **Keys** which part of the
+  piano is shown:
+  - *Early press* (a right note before its timing window): **Nothing**
+    (ignored), **Catch up** (counts; notes speed up to meet it) or **Miss**
+    (the note is missed).
+  - *Late note* (a note reaches the keys unplayed): **Wait forever**, **Wait
+    1 beat** (then missed) or **Miss** (notes never stop; missed once the
+    window has passed).
+  - *Key timing*: the window, ±0.1 / ±0.2 / ±0.4 s around the note reaching
+    the keys (±0.2 s is Synthesia's default).
+  - *Timing marks*: right notes outside the window flash **early** (yellow) or
+    **late** (purple); totals are shown at the end.
+  - *Speed*: 50–200 % of the song's tempo.
+  Notes heard through the microphone are judged at their detected onset, so
+  the detection delay does not make them late (the microphone's own input
+  latency is not measured).
 - **Calibrate** plays through the song once while trusting every strike, to
   learn how *your* piano and microphone sound. Do this once per piano; it is
   stored on the device. **Reset calibration** returns to the defaults.

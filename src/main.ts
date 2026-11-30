@@ -11,6 +11,8 @@ import { Keyboard } from './ui/keyboard';
 import { FallingNotes } from './ui/fallingNotes';
 import { rangeFor } from './ui/layout';
 import { RangePicker } from './ui/rangePicker';
+import { TimingPanel } from './ui/timingPanel';
+import { Conductor } from './timing';
 import { midiToName } from './music/notes';
 import { Synth } from './audio/synth';
 import { Player } from './audio/player';
@@ -118,14 +120,17 @@ let mode: Mode = 'idle';
 let driver: WaitDriver | CalibrationDriver | null = null;
 
 const falling = new FallingNotes();
-falling.catchUp = settings.catchUp;
 $('stage').prepend(falling.el);
+let conductor: Conductor;
 const keyboard = new Keyboard(
   (midi) => {
     audio().synth.noteOn(midi);
     if (editor.active) editor.keyDown(midi);
     else if (recording && settings.recSource === 'keys') keyRecHeld.set(midi, performance.now());
-    else applyMoves([{ midi, t: 0, result: session.play(midi) }]);
+    else {
+      const result = session.play(midi);
+      applyMoves([{ midi, t: 0, result, timing: session.lastTiming }]);
+    }
   },
   (midi) => {
     synth?.noteOff(midi);
@@ -143,12 +148,52 @@ const picker = new RangePicker(
 $('kbd').before(picker.el);
 picker.el.classList.add('practice'); // range picking is for practice; the editor has its own key controls
 
+const timingBtn = $<HTMLButtonElement>('timingBtn');
+const timingPanel = new TimingPanel(
+  (c) => {
+    settings.timing = c.timing;
+    settings.timingMarks = c.marks;
+    saveSettings(settings);
+    conductor.options = settings.timing;
+    kick();
+    render();
+  },
+  () => { timingPanel.hide(); timingBtn.setAttribute('aria-pressed', 'false'); },
+);
+$('kbd').before(timingPanel.el);
+timingPanel.el.classList.add('practice');
+
+// ---- song clock: one animation loop advances the conductor and redraws the notes ----
+let raf = 0;
+let lastFrame = 0;
+let shownStep = -1;
+function kick(): void {
+  if (!raf) { lastFrame = performance.now(); raf = requestAnimationFrame(frame); }
+}
+function frame(now: number): void {
+  const dt = Math.min(0.1, (now - lastFrame) / 1000); // a stalled tab must not skip notes
+  lastFrame = now;
+  conductor.tick(dt);
+  if (session.position !== shownStep) render(); // a step was missed by timing
+  falling.draw(conductor.beat);
+  raf = conductor.moving ? requestAnimationFrame(frame) : 0;
+}
+
+/** Notes the timing rules gave up on: show them as wrong. */
+function onMissed(midis: number[]): void {
+  for (const m of midis) keyboard.flash(m, 'wrong');
+  if (session.finished) onSongDone();
+}
+
 function loadSong(s: Song): void {
   song = s;
   songSel.value = s.id;
   const hands = handsOf(settings.hands);
   session = new PracticeSession(buildSteps(s.events, hands), { ignoreOctave: settings.ignoreOctave });
-  falling.setSong(s.events.filter((e) => hands.has(e.hand)), s.barStarts, s.beatsPerBar, s.bpm);
+  conductor = new Conductor(session, s.bpm, s.beatsPerBar, settings.timing, onMissed);
+  conductor.lenient = mode === 'calibrate';
+  session.timing = conductor;
+  falling.setSong(s.events.filter((e) => hands.has(e.hand)), s.barStarts, s.beatsPerBar);
   makeDriver();
   applyRange();
 }
@@ -186,8 +231,9 @@ function makeDriver(): void {
 function applyMoves(moves: DriverMove[]): void {
   if (!moves.length) return;
   for (const m of moves) {
-    if (m.result === 'ignored' || m.result === 'repeat') continue;
-    keyboard.flash(m.midi, m.result === 'wrong' ? 'wrong' : 'correct');
+    if (m.result === 'ignored' || m.result === 'repeat' || m.result === 'missed') continue; // misses flash in onMissed
+    const timed = settings.timingMarks && m.timing && m.timing !== 'ontime' ? m.timing : null;
+    keyboard.flash(m.midi, m.result === 'wrong' ? 'wrong' : timed ?? 'correct');
   }
   if (session.finished) onSongDone();
   render();
@@ -209,9 +255,13 @@ function render(): void {
   keyboard.setTargets(targets);
   const played = new Set(step?.events.filter((e) => session.isPlayed(e.midi)).map((e) => e.midi));
   falling.setPosition(step?.events ?? [], step?.start ?? Infinity, played);
+  shownStep = session.position;
+  kick();
 
   $('progress').textContent = `${Math.min(session.position, session.steps.length)} / ${session.steps.length}`;
   $('mistakes').textContent = `Mistakes: ${session.mistakes}`;
+  $('missed').hidden = conductor.stats.missed === 0;
+  $('missed').textContent = `Missed: ${conductor.stats.missed}`;
   $('mode').textContent = mode === 'listen' ? 'Listening' : mode === 'calibrate' ? 'Calibrating: play the shown notes' : '';
   $('calib').textContent = calibrated ? 'Tuned to your piano' : '';
   $('resetCal').hidden = !calibrated;
@@ -229,8 +279,11 @@ function render(): void {
 
   $('done').hidden = !session.finished || session.steps.length === 0;
   if (session.finished) {
-    const m = session.mistakes;
-    $('doneText').textContent = m === 0 ? 'Done, no mistakes!' : `Done, ${m} mistake${m === 1 ? '' : 's'}.`;
+    const m = session.mistakes, st = conductor.stats;
+    let text = m === 0 && st.missed === 0 ? 'Done, no mistakes!'
+      : `Done, ${m} mistake${m === 1 ? '' : 's'}${st.missed ? `, ${st.missed} missed` : ''}.`;
+    if (settings.timingMarks) text += ` On time ${st.ontime} · early ${st.early} · late ${st.late}`;
+    $('doneText').textContent = text;
   }
 }
 
@@ -252,7 +305,7 @@ function onChunk(chunk: Float32Array): void {
   listener.push(samples, () => d.candidates(), (r) => {
     // The iPad hears its own speaker: ignore detections while the screen keyboard sounds.
     if (synth?.isSounding()) return;
-    const moves = d.feed(r.onsets);
+    const moves = d.feed(r.onsets, listener!.time);
     if (DEBUG && (r.onsets.length || moves.length)) {
       console.debug(`t=${listener!.time.toFixed(2)} step=${session.position} onsets=${r.onsets.map((o) => `${o.midi}:${o.gain.toFixed(2)}`).join(',')} moves=${moves.map((m) => `${m.result}:${m.midi}`).join(',')}`);
     }
@@ -286,7 +339,8 @@ function releaseMicIfUnused(): void {
 async function setMode(m: Mode): Promise<void> {
   if (m !== 'idle' && !(await ensureMic())) m = 'idle';
   mode = m;
-  if (m === 'calibrate') session.restart();
+  conductor.lenient = m === 'calibrate';
+  if (m === 'calibrate') { session.restart(); conductor.restart(); }
   makeDriver();
   releaseMicIfUnused();
   render();
@@ -421,12 +475,6 @@ function showError(msg: string | null): void {
 
 // ---- wiring ----
 octaveBox.checked = settings.ignoreOctave;
-const catchUpBox = $<HTMLInputElement>('catchup');
-catchUpBox.checked = settings.catchUp;
-catchUpBox.addEventListener('change', () => {
-  settings.catchUp = falling.catchUp = catchUpBox.checked;
-  saveSettings(settings);
-});
 
 songSel.addEventListener('change', () => selectSong(songSel.value));
 handBtns.forEach((b) => b.addEventListener('click', () => {
@@ -446,12 +494,18 @@ octaveBox.addEventListener('change', () => {
   session.options.ignoreOctave = octaveBox.checked;
   saveSettings(settings);
 });
-const restart = () => { session.restart(); makeDriver(); render(); };
+const restart = () => { session.restart(); conductor.restart(); makeDriver(); render(); };
 $('restart').addEventListener('click', restart);
 $('again').addEventListener('click', restart);
 listenBtn.addEventListener('click', () => void setMode(mode === 'listen' ? 'idle' : 'listen'));
 calBtn.addEventListener('click', () => void setMode(mode === 'calibrate' ? 'idle' : 'calibrate'));
 recBtn.addEventListener('click', () => void toggleRecord());
+timingBtn.addEventListener('click', () => {
+  if (timingPanel.el.hidden) {
+    timingPanel.show({ timing: settings.timing, marks: settings.timingMarks });
+    timingBtn.setAttribute('aria-pressed', 'true');
+  } else { timingPanel.hide(); timingBtn.setAttribute('aria-pressed', 'false'); }
+});
 keysBtn.addEventListener('click', () => {
   if (picker.el.hidden) { picker.show(settings.keys, songRange()); keysBtn.setAttribute('aria-pressed', 'true'); }
   else { picker.hide(); keysBtn.setAttribute('aria-pressed', 'false'); }

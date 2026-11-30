@@ -2,8 +2,11 @@ import { midiToName, pitchClassName } from '../music/notes';
 import type { Hand } from '../music/score';
 import { keyLayout, BLACK_H } from './layout';
 
-export type Flash = 'correct' | 'wrong';
+/** correct: right (and on time, when timed). early/late: right but off the timing window. */
+export type Flash = 'correct' | 'wrong' | 'early' | 'late';
 const FLASH_MS = 350;
+/** Early/late marks stay longer so they can be read. */
+const MARK_MS = 700;
 
 /**
  * Touch keyboard from DOM elements. Multi-touch via Pointer Events: each
@@ -55,10 +58,11 @@ export class Keyboard {
     const k = this.keys.get(midi);
     if (!k) return;
     clearTimeout(this.timers.get(midi));
-    k.classList.remove('correct', 'wrong');
+    k.classList.remove('correct', 'wrong', 'early', 'late');
     void k.offsetWidth; // restart the transition
     k.classList.add(kind);
-    this.timers.set(midi, window.setTimeout(() => k.classList.remove(kind), FLASH_MS));
+    const ms = kind === 'early' || kind === 'late' ? MARK_MS : FLASH_MS;
+    this.timers.set(midi, window.setTimeout(() => k.classList.remove(kind), ms));
   }
 
   private bindPointer(k: HTMLElement, midi: number): void {

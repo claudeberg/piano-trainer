@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { rollTowards } from '../src/ui/fallingNotes';
+import { rollTowards } from '../src/timing';
 
 const BPS = 80 / 60; // 80 bpm
 const DT = 1 / 60;   // one 60 Hz frame
