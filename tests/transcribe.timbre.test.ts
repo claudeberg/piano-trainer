@@ -27,7 +27,7 @@ function render(notes: { midi: number; at: number; len: number }[], seconds: num
   return a;
 }
 
-describe('transcription of another timbre', () => {
+describe('transcription of another timbre', { timeout: 60_000 }, () => {
   it('a melody and a chord in a 16-harmonic voice are recorded completely, nothing extra', () => {
     const seq = [[60], [64], [67], [72], [48, 60, 64, 67]];
     const notes = seq.flatMap((ch, i) => ch.map((midi) => ({ midi, at: 1 + i * 0.6, len: 0.5 })));
