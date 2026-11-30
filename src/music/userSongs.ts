@@ -61,6 +61,7 @@ export function toSong(u: UserSong): Song {
     events: u.notes.map((n) => ({ midi: n.midi, start: n.start, dur: n.dur, hand: n.hand })),
     barStarts: Array.from({ length: bars + 1 }, (_, i) => i * u.beatsPerBar),
     beatsPerBar: u.beatsPerBar,
+    bpm: u.bpm,
   };
 }
 
@@ -111,12 +112,12 @@ export function importMidi(data: Uint8Array, title: string): UserSong {
   };
 }
 
-/** Editable copy of a built-in song. */
-export function copyOf(s: Song, bpm: number): UserSong {
+/** Editable copy of a built-in song, at its learning tempo. */
+export function copyOf(s: Song): UserSong {
   return {
     id: newSongId(),
     title: `${s.title} (copy)`,
-    bpm,
+    bpm: s.bpm,
     beatsPerBar: s.beatsPerBar,
     notes: s.events.map((e, i) => ({ id: i + 1, midi: e.midi, start: e.start, dur: e.dur, vel: DEFAULT_VELOCITY, hand: e.hand })),
   };

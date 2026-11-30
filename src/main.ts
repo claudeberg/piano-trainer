@@ -1,5 +1,5 @@
 import './style.css';
-import { SONGS, type Song } from './music/songs';
+import { SONGS, DEFAULT_BPM, type Song } from './music/songs';
 import { buildSteps, type Hand } from './music/score';
 import { writeMidi, type MidiNote } from './music/midiFile';
 import {
@@ -10,6 +10,8 @@ import { PracticeSession } from './practice';
 import { Keyboard } from './ui/keyboard';
 import { FallingNotes } from './ui/fallingNotes';
 import { rangeFor } from './ui/layout';
+import { RangePicker } from './ui/rangePicker';
+import { midiToName } from './music/notes';
 import { Synth } from './audio/synth';
 import { Player } from './audio/player';
 import { MicCapture } from './audio/capture';
@@ -33,9 +35,8 @@ const calBtn = $<HTMLButtonElement>('calibrate');
 const recBtn = $<HTMLButtonElement>('record');
 const handBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-hands]')];
 const recSrcBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-rec]')];
-/** Tempo given to songs made from recordings and copies of built-in songs (beats are then 0.5 s / 0.6 s). */
+/** Tempo given to songs made from recordings: the MIDI default, so a beat is 0.5 s. */
 const RECORDING_BPM = 120;
-const COPY_BPM = 100;
 
 /** ?debug logs every detection and move to the console (for diagnosing a real piano). */
 const DEBUG = new URLSearchParams(location.search).has('debug');
@@ -95,7 +96,7 @@ function fillSongList(): void {
   };
   group('Songs', SONGS);
   group('My songs', userSongs);
-  songSel.value = song?.id ?? settings.songId;
+  songSel.value = song.id;
 }
 
 function persistSongs(): void {
@@ -110,7 +111,7 @@ function selectSong(id: string): void {
 }
 
 // ---- song / session ----
-let song: Song | undefined;
+let song: Song = SONGS[0];
 let session: PracticeSession;
 type Mode = 'idle' | 'listen' | 'calibrate';
 let mode: Mode = 'idle';
@@ -133,15 +134,44 @@ const keyboard = new Keyboard(
 );
 $('kbd').append(keyboard.el);
 
+const keysBtn = $<HTMLButtonElement>('keys');
+const picker = new RangePicker(
+  (r) => { settings.keys = r; saveSettings(settings); applyRange(); },
+  () => { picker.hide(); keysBtn.setAttribute('aria-pressed', 'false'); },
+);
+$('kbd').before(picker.el);
+picker.el.classList.add('practice'); // range picking is for practice; the editor has its own key controls
+
 function loadSong(s: Song): void {
   song = s;
   songSel.value = s.id;
   const hands = handsOf(settings.hands);
   session = new PracticeSession(buildSteps(s.events, hands), { ignoreOctave: settings.ignoreOctave });
-  const [lo, hi] = rangeFor(s.events.map((e) => e.midi));
-  keyboard.setRange(lo, hi);
-  falling.setSong(s.events.filter((e) => hands.has(e.hand)), s.barStarts, s.beatsPerBar, lo, hi);
+  falling.setSong(s.events.filter((e) => hands.has(e.hand)), s.barStarts, s.beatsPerBar, s.bpm);
   makeDriver();
+  applyRange();
+}
+
+/** Range that fits the whole song (both hands, so switching hands keeps the keyboard still). */
+function songRange(): [number, number] {
+  return rangeFor(song.events.map((e) => e.midi));
+}
+
+/** Show the keyboard range from settings: fitted to the song, or the user's fixed range. */
+function applyRange(): void {
+  const fitted = songRange();
+  picker.setFitted(fitted);
+  const [lo, hi] = settings.keys.fit ? fitted : [settings.keys.low, settings.keys.high];
+  const hands = handsOf(settings.hands);
+  const events = song.events.filter((e) => hands.has(e.hand));
+  keyboard.setRange(lo, hi);
+  falling.setRange(lo, hi);
+  // Notes outside the shown keys cannot be seen or tapped: say so.
+  const notes = events.map((e) => e.midi);
+  const min = Math.min(...notes), max = Math.max(...notes);
+  const outside = $('outside');
+  outside.hidden = min >= lo && max <= hi;
+  outside.textContent = `Song uses ${midiToName(min)}–${midiToName(max)}: some notes are outside the keys`;
   render();
 }
 
@@ -366,10 +396,10 @@ function openEditor(u: UserSong): void {
 }
 
 function editCurrent(): void {
-  const s = song ?? SONGS[0];
+  const s = song;
   let u = userSongs.find((x) => x.id === s.id);
   if (!u) {
-    u = copyOf(s, COPY_BPM);
+    u = copyOf(s);
     userSongs.push(u);
     persistSongs();
   }
@@ -377,7 +407,7 @@ function editCurrent(): void {
 }
 
 function newSong(): void {
-  const u: UserSong = { id: newSongId(), title: 'New song', bpm: COPY_BPM, beatsPerBar: 4, notes: [] };
+  const u: UserSong = { id: newSongId(), title: 'New song', bpm: DEFAULT_BPM, beatsPerBar: 4, notes: [] };
   userSongs.push(u);
   persistSongs();
   openEditor(u);
@@ -395,7 +425,7 @@ songSel.addEventListener('change', () => selectSong(songSel.value));
 handBtns.forEach((b) => b.addEventListener('click', () => {
   settings.hands = b.dataset.hands as HandChoice;
   saveSettings(settings);
-  loadSong(song!);
+  loadSong(song);
 }));
 recSrcBtns.forEach((b) => b.addEventListener('click', () => {
   settings.recSource = b.dataset.rec as RecordSource;
@@ -415,6 +445,10 @@ $('again').addEventListener('click', restart);
 listenBtn.addEventListener('click', () => void setMode(mode === 'listen' ? 'idle' : 'listen'));
 calBtn.addEventListener('click', () => void setMode(mode === 'calibrate' ? 'idle' : 'calibrate'));
 recBtn.addEventListener('click', () => void toggleRecord());
+keysBtn.addEventListener('click', () => {
+  if (picker.el.hidden) { picker.show(settings.keys, songRange()); keysBtn.setAttribute('aria-pressed', 'true'); }
+  else { picker.hide(); keysBtn.setAttribute('aria-pressed', 'false'); }
+});
 $('recPlay').addEventListener('click', togglePlayBack);
 $('recSave').addEventListener('click', () => download(writeMidi(lastNotes), 'audio/midi', `${fileStamp()}.mid`));
 $('recEdit').addEventListener('click', recordingAsSong);

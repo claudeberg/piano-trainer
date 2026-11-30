@@ -5,8 +5,9 @@ import { roundRect } from './canvas';
 
 /**
  * Falling-notes view: each note is a bar above its key, its length its
- * duration. Bars fall towards the keyboard; the notes of the current step
- * rest on the keyboard edge until they are played (wait mode).
+ * duration. Bars fall continuously at the song's tempo and stop when the
+ * current step reaches the keyboard edge, until it is played (wait mode).
+ * Playing ahead of the notes makes them catch up smoothly, never jump.
  */
 const COLOURS = {
   R: { fill: '#4f8cff', now: '#7aa8ff' },
@@ -15,8 +16,16 @@ const COLOURS = {
 };
 /** Bars visible above the keyboard. */
 const VISIBLE_BARS = 2;
-/** Fraction of the remaining distance moved per second (smooth scroll). */
-const FOLLOW_PER_S = 12;
+/**
+ * Playing ahead of tempo leaves the display behind the current step. Up to
+ * MAX_LAG_S seconds of music behind (or the lead-in), it rolls at tempo; beyond that it
+ * adds CATCH_UP_PER_S x the excess (beats/s per beat), so the excess decays
+ * with a ~1/CATCH_UP_PER_S s time constant. Speed is continuous: no jumps.
+ */
+const MAX_LAG_S = 1;
+const CATCH_UP_PER_S = 4;
+/** Bars of empty lead-in before the first note, so the song rolls in. */
+const LEAD_IN_BARS = 1;
 const MIN_BAR_PX = 8;
 
 export class FallingNotes {
@@ -26,8 +35,11 @@ export class FallingNotes {
   private events: NoteEvent[] = [];
   private barStarts: number[] = [];
   private beatsPerBar = 4;
-  private beat = 0;        // displayed position
-  private target = 0;      // position of the current step
+  private beatsPerS = 80 / 60;
+  private beat = 0;        // displayed position, in beats
+  private target = 0;      // start of the current step: the display never passes it
+  /** Beats the display may trail the step while still rolling at plain tempo (grows to cover a lead-in). */
+  private allowedLag = 0;
   private current = new Set<NoteEvent>();
   private played = new Set<number>();
   private raf = 0;
@@ -40,21 +52,44 @@ export class FallingNotes {
     new ResizeObserver(() => this.resize()).observe(this.el);
   }
 
-  setSong(events: readonly NoteEvent[], barStarts: readonly number[], beatsPerBar: number, low: number, high: number): void {
+  /** New song (or hands): starts again from the lead-in. */
+  setSong(events: readonly NoteEvent[], barStarts: readonly number[], beatsPerBar: number, bpm: number): void {
     this.events = [...events];
     this.barStarts = [...barStarts];
     this.beatsPerBar = beatsPerBar;
+    this.beatsPerS = bpm / 60;
+    this.target = events.length ? Math.min(...events.map((e) => e.start)) : 0;
+    this.leadIn();
+    this.kick();
+  }
+
+  /** Keys shown below (does not move the notes). */
+  setRange(low: number, high: number): void {
     this.keys = keyLayout(low, high);
-    this.beat = this.target = events.length ? Math.min(...events.map((e) => e.start)) : 0;
     this.kick();
   }
 
   /** Current step (events and its start beat) and which of its notes were played. */
   setPosition(stepEvents: readonly NoteEvent[], startBeat: number, played: ReadonlySet<number>): void {
+    // Song finished: roll on until the last note has left the top.
+    if (!Number.isFinite(startBeat)) {
+      startBeat = Math.max(0, ...this.events.map((e) => e.start + e.dur)) + VISIBLE_BARS * this.beatsPerBar;
+    }
     this.current = new Set(stepEvents);
     this.played = new Set(played);
+    // Back to an earlier step (restart): roll in again from a lead-in.
+    const back = startBeat < this.target - 1e-6;
+    const forward = startBeat > this.target + 1e-6;
     this.target = startBeat;
+    if (back) this.leadIn();
+    else if (forward) this.allowedLag = this.beatsPerS * MAX_LAG_S; // same step (re-render, partial chord): keep the lead-in
     this.kick();
+  }
+
+  /** Start LEAD_IN_BARS before the current step and roll in at tempo. */
+  private leadIn(): void {
+    this.allowedLag = LEAD_IN_BARS * this.beatsPerBar;
+    this.beat = this.target - this.allowedLag;
   }
 
   private resize(): void {
@@ -72,13 +107,9 @@ export class FallingNotes {
   private frame(now: number): void {
     const dt = Math.min(0.1, (now - this.lastT) / 1000);
     this.lastT = now;
-    const d = this.target - this.beat;
-    // A non-finite target (no current step: Infinity) is jumped to. Easing towards
-    // it gives NaN (Infinity * 0 when dt = 0 on the first frame) and the loop never
-    // settled: measured 60 frames/s forever on an empty song.
-    this.beat = !Number.isFinite(this.target) || Math.abs(d) < 1e-3 ? this.target : this.beat + d * Math.min(1, dt * FOLLOW_PER_S);
+    this.beat = rollTowards(this.beat, this.target, this.beatsPerS, dt, this.allowedLag);
     this.draw();
-    this.raf = this.beat !== this.target ? requestAnimationFrame((t) => this.frame(t)) : 0;
+    this.raf = this.beat < this.target ? requestAnimationFrame((t) => this.frame(t)) : 0;
   }
 
   private draw(): void {
@@ -122,3 +153,17 @@ export class FallingNotes {
     c.globalAlpha = 1;
   }
 }
+
+/**
+ * Advance the display position by dt seconds towards `target` (never past
+ * it): at tempo, or faster when far behind so it catches up without a jump.
+ */
+export function rollTowards(
+  beat: number, target: number, beatsPerS: number, dt: number, allowedLag = beatsPerS * MAX_LAG_S,
+): number {
+  const gap = target - beat;
+  if (gap <= 0) return target;
+  const speed = beatsPerS + Math.max(0, gap - allowedLag) * CATCH_UP_PER_S;
+  return Math.min(target, beat + speed * dt);
+}
+

@@ -14,13 +14,13 @@ microphone. Recordings of your playing can be turned into MIDI files.
   learn how *your* piano and microphone sound. Do this once per piano; it is
   stored on the device. **Reset calibration** returns to the defaults.
   Listening also keeps adapting while you play.
-- **● Record / ■ Stop** records from **Keys** (the on-screen keyboard, exact
+- **● Record / ■ Stop** records from **Screen** (the on-screen keyboard, exact
   timing) or **Piano** (the microphone, transcribed in the background).
   **▶ Play** plays it back, **⬇ MIDI file** saves a standard `.mid`,
   **✎ Edit as song** opens it in the editor (120 BPM; onsets within 50 ms
   become one chord).
-- **✎ Edit** opens the song editor (built-in songs are copied first);
-  **＋ New** starts an empty song. Your songs are kept on the device and
+- **✎** opens the song editor (built-in songs are copied first);
+  **＋** starts an empty song. Your songs are kept on the device and
   practised like the built-in ones.
 
 ### Song editor

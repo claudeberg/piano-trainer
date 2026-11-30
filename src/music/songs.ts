@@ -5,6 +5,8 @@ export interface SongSource {
   title: string;
   /** Beats per bar, for validation. */
   beatsPerBar: number;
+  /** Rolling speed in beats per minute (learning tempo, not the composer's). Default DEFAULT_BPM. */
+  bpm?: number;
   /** Right and left hand voices in the format described in score.ts. */
   rh: string;
   lh: string;
@@ -17,7 +19,11 @@ export interface Song {
   /** Beat at which each bar starts (for bar lines). */
   barStarts: number[];
   beatsPerBar: number;
+  bpm: number;
 }
+
+/** Learning tempo for songs that don't set one: quarter note = 80. */
+export const DEFAULT_BPM = 80;
 
 // Melodies are public domain. Left-hand parts are simple accompaniments
 // (root notes / Beethoven's own arpeggios for Für Elise), kept in the
@@ -88,6 +94,7 @@ export const SONG_SOURCES: SongSource[] = [
     // 3/8 time counted in eighth notes; first bar is the 1-beat pickup,
     // last bar is shortened to the final A.
     beatsPerBar: 3,
+    bpm: 90, // eighth = 90: about half the usual concert tempo, for learning
     rh: 'E5:0.5 D#5:0.5 | E5:0.5 D#5:0.5 E5:0.5 B4:0.5 D5:0.5 C5:0.5 | ' +
       'A4 r:0.5 C4:0.5 E4:0.5 A4:0.5 | B4 r:0.5 E4:0.5 G#4:0.5 B4:0.5 | ' +
       'C5 r:0.5 E4:0.5 E5:0.5 D#5:0.5 | E5:0.5 D#5:0.5 E5:0.5 B4:0.5 D5:0.5 C5:0.5 | ' +
@@ -109,5 +116,6 @@ export const SONGS: Song[] = SONG_SOURCES.map((s) => {
     events: [...parseVoice(s.rh, 'R'), ...parseVoice(s.lh, 'L')],
     barStarts,
     beatsPerBar: s.beatsPerBar,
+    bpm: s.bpm ?? DEFAULT_BPM,
   };
 });

@@ -1,6 +1,7 @@
 // Per-device settings in localStorage. Storage can be unavailable (private
 // mode, embedded frames), so every access is guarded and falls back.
 import type { Hand } from './music/score';
+import { isValidRange } from './ui/layout';
 
 export type HandChoice = 'L' | 'R' | 'LR';
 /** Record the on-screen keys directly, or a real piano through the microphone. */
@@ -11,11 +12,18 @@ export interface Settings {
   hands: HandChoice;
   ignoreOctave: boolean;
   recSource: RecordSource;
+  /** Keyboard range: fitted to each song, or a fixed low..high (MIDI, inclusive). */
+  keys: KeyRange;
 }
+
+export interface KeyRange { fit: boolean; low: number; high: number }
 
 const KEY = 'piano-trainer.settings.v2';
 const TEMPLATES_KEY = 'piano-trainer.templates.v1';
-const DEFAULTS: Settings = { songId: 'c-scale', hands: 'LR', ignoreOctave: false, recSource: 'keys' };
+const DEFAULTS: Settings = {
+  songId: 'c-scale', hands: 'LR', ignoreOctave: false, recSource: 'keys',
+  keys: { fit: true, low: 48, high: 83 }, // C3..B5 when first switched off "fit"
+};
 
 export function handsOf(c: HandChoice): Set<Hand> {
   return new Set(c === 'LR' ? ['L', 'R'] : [c]);
@@ -29,9 +37,12 @@ export function loadSettings(): Settings {
       hands: p.hands === 'L' || p.hands === 'R' || p.hands === 'LR' ? p.hands : DEFAULTS.hands,
       ignoreOctave: typeof p.ignoreOctave === 'boolean' ? p.ignoreOctave : DEFAULTS.ignoreOctave,
       recSource: p.recSource === 'keys' || p.recSource === 'mic' ? p.recSource : DEFAULTS.recSource,
+      keys: p.keys && typeof p.keys.fit === 'boolean' && isValidRange(p.keys.low, p.keys.high)
+        ? { fit: p.keys.fit, low: p.keys.low, high: p.keys.high }
+        : { ...DEFAULTS.keys },
     };
   } catch {
-    return { ...DEFAULTS };
+    return { ...DEFAULTS, keys: { ...DEFAULTS.keys } };
   }
 }
 

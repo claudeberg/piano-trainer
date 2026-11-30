@@ -14,8 +14,8 @@
   <body>
     <header class="bar practice">
       <select id="song" aria-label="Song"></select>
-      <button id="edit" type="button" title="Edit this song (built-in songs are copied first)">✎ Edit</button>
-      <button id="newSong" type="button" title="New empty song">＋ New</button>
+      <button id="edit" type="button" class="icon" title="Edit this song (built-in songs are copied first)" aria-label="Edit song">✎</button>
+      <button id="newSong" type="button" class="icon" title="New empty song" aria-label="New song">＋</button>
       <div class="seg" role="radiogroup" aria-label="Hands">
         <button type="button" data-hands="L" role="radio">Left</button>
         <button type="button" data-hands="R" role="radio">Right</button>
@@ -23,13 +23,13 @@
       </div>
       <button id="restart" type="button">Restart</button>
       <label class="toggle"><input id="octave" type="checkbox" /> Any octave</label>
-      <span class="spacer"></span>
-      <button id="listen" type="button" aria-pressed="false">🎤 Listen</button>
+      <button id="keys" type="button" aria-pressed="false">Keys</button>
+      <button id="listen" type="button" aria-pressed="false" class="push-right">🎤 Listen</button>
       <button id="calibrate" type="button" aria-pressed="false">Calibrate</button>
       <button id="record" type="button" aria-pressed="false">● Record</button>
       <div class="seg" role="radiogroup" aria-label="Record from">
-        <button type="button" data-rec="keys" role="radio">Keys</button>
-        <button type="button" data-rec="mic" role="radio">Piano</button>
+        <button type="button" data-rec="keys" role="radio" title="Record the on-screen keyboard">Screen</button>
+        <button type="button" data-rec="mic" role="radio" title="Record a real piano through the microphone">Piano</button>
       </div>
     </header>
 
@@ -90,6 +90,7 @@
       <span id="mistakes"></span>
       <span id="mode" class="mode"></span>
       <div id="meter" class="meter" hidden aria-hidden="true"><div id="level" class="level"></div></div>
+      <span id="outside" class="outside" hidden></span>
       <span id="calib" class="calib"></span>
       <button id="resetCal" type="button" class="link" hidden>Reset calibration</button>
       <span id="build" class="build"></span>
