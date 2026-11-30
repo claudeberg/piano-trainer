@@ -74,4 +74,9 @@ export function bindPointers(el: HTMLElement, h: PointerHandlers): void {
   pointers('pointermove', (e) => h.move(fromPointer(e)));
   pointers('pointerup', (e) => h.up(fromPointer(e), false));
   pointers('pointercancel', (e) => h.up(fromPointer(e), true));
+  // The browser can end a drag without a pointerup (button released outside
+  // the window, capture taken away): treat losing the capture as a cancel.
+  // Handlers must ignore an up for a pointer they no longer track (a normal
+  // up is followed by lostpointercapture too).
+  pointers('lostpointercapture', (e) => h.up(fromPointer(e), true));
 }

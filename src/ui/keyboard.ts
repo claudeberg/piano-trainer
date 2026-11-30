@@ -11,19 +11,21 @@ const MARK_MS = 700;
 
 /** Pitch bend range, semitones each way (General MIDI's default bend range). */
 export const BEND_RANGE = 2;
-/** Finger travel (CSS px) after which a touch is a slide across keys or a bend. */
-const DECIDE_PX = 10;
+/** Vertical travel (CSS px) that does not bend, so a sideways slide with a wobbly finger stays in tune. */
+const BEND_DEAD_PX = 10;
 
 /**
- * Touch keyboard from DOM elements. Multi-touch via Pointer Events: each
- * finger (pointerId) is tracked by the keyboard, not by one key, so chords
- * work and a key held by two fingers sounds until both lift. A finger's first
- * clear movement decides what it does for the rest of the touch:
- *  - mostly sideways: it slides across keys, playing each key it reaches and
- *    releasing the one it left (glissando);
- *  - mostly up/down: it bends the pitch of the key it pressed, up to
- *    BEND_RANGE semitones at half a key height from where it touched, and
- *    stays on that key. The key shows the bend while it lasts.
+ * Touch keyboard from DOM elements. Multi-touch via Pointer Events / Touch
+ * Events: each finger is tracked by the keyboard, not by one key, so chords
+ * work and a key held by two fingers sounds until both lift. A finger
+ *  - changes key only when it leaves the width of the key it is on (sliding
+ *    sideways plays each key it reaches and releases the one it left); moving
+ *    up or down never changes key, even from a black key down into the white
+ *    key below it, or off the keyboard;
+ *  - bends the key it is on by its vertical distance from where it touched
+ *    down (after BEND_DEAD_PX), up to BEND_RANGE semitones at half a key
+ *    height, at any time: also after sliding onto a key, and a bend carries
+ *    over to the next key when sliding while bent. The key shows the bend.
  */
 export class Keyboard {
   readonly el: HTMLElement;
@@ -34,8 +36,8 @@ export class Keyboard {
   private fingers = new Map<number, number | null>();
   /** How many fingers hold each key. */
   private holds = new Map<number, number>();
-  /** Where each finger touched down and what its movement was decided to be. */
-  private gestures = new Map<number, { x0: number; y0: number; mode: 'undecided' | 'slide' | 'bend' }>();
+  /** Where each finger touched down (bend reference) and its current bend in semitones. */
+  private gestures = new Map<number, { y0: number; bend: number }>();
 
   constructor(
     private readonly onPress: (midi: number) => void,
@@ -48,36 +50,44 @@ export class Keyboard {
     bindPointers(this.el, {
       down: (e) => {
         e.preventDefault();
+        // A press from a pointer still marked down means its release was lost:
+        // release that first, or its key stays held and never sounds again.
+        if (this.fingers.has(e.pointerId)) this.lift(e.pointerId);
         this.fingers.set(e.pointerId, null);
-        this.gestures.set(e.pointerId, { x0: e.clientX, y0: e.clientY, mode: 'undecided' });
+        this.gestures.set(e.pointerId, { y0: e.clientY, bend: 0 });
         this.moveFinger(e.pointerId, this.keyAt(e.clientX, e.clientY));
       },
       move: (e) => {
         const g = this.gestures.get(e.pointerId);
         if (!g || !this.fingers.has(e.pointerId)) return; // mouse hovering without a button
-        const dx = e.clientX - g.x0, dy = e.clientY - g.y0;
-        if (g.mode === 'undecided') {
-          if (Math.hypot(dx, dy) < DECIDE_PX) return;
-          g.mode = Math.abs(dy) > Math.abs(dx) && this.fingers.get(e.pointerId) != null ? 'bend' : 'slide';
+        // Key: changes only when the finger leaves the current key's width.
+        const was = this.fingers.get(e.pointerId) ?? null;
+        const r = was !== null ? this.keys.get(was)?.getBoundingClientRect() : undefined;
+        const midi = r && e.clientX >= r.left && e.clientX <= r.right ? was : this.keyAt(e.clientX, e.clientY);
+        if (midi !== was) {
+          // Unbend the key left behind: another finger may still hold it.
+          if (was !== null && g.bend) { this.hideBend(was); this.onBend(was, 0); }
+          this.moveFinger(e.pointerId, midi);
+          g.bend = 0; // the new note starts unbent; set below
         }
-        if (g.mode === 'slide') { this.moveFinger(e.pointerId, this.keyAt(e.clientX, e.clientY)); return; }
-        const midi = this.fingers.get(e.pointerId)!;
-        const key = this.keys.get(midi);
-        if (!key) return;
+        if (midi === null) return;
+        // Bend: vertical distance from the touch-down point, past a dead zone.
+        const key = this.keys.get(midi)!;
         const half = key.getBoundingClientRect().height / 2;
-        const semitones = Math.max(-BEND_RANGE, Math.min(BEND_RANGE, (-dy / half) * BEND_RANGE));
+        const dy = e.clientY - g.y0;
+        const past = Math.sign(dy) * Math.max(0, Math.abs(dy) - BEND_DEAD_PX);
+        const semitones = Math.max(-BEND_RANGE, Math.min(BEND_RANGE, (-past / half) * BEND_RANGE));
+        if (semitones === g.bend) return;
+        g.bend = semitones;
         this.onBend(midi, semitones);
-        this.showBend(key, g.y0, semitones);
+        if (semitones === 0) this.hideBend(midi);
+        else this.showBend(key, g.y0 + Math.sign(dy) * BEND_DEAD_PX, semitones);
       },
-      up: (e) => {
-        if (!this.fingers.has(e.pointerId)) return;
-        const midi = this.fingers.get(e.pointerId);
-        if (this.gestures.get(e.pointerId)?.mode === 'bend' && midi != null) this.clearBend(midi);
-        this.gestures.delete(e.pointerId);
-        this.moveFinger(e.pointerId, null);
-        this.fingers.delete(e.pointerId);
-      },
+      up: (e) => this.lift(e.pointerId),
     });
+    // Switching window or app mid-press can swallow the release: let go of everything.
+    window.addEventListener('blur', () => this.liftAll());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.liftAll(); });
   }
 
   /**
@@ -103,16 +113,35 @@ export class Keyboard {
     if (label) label.dataset.bend = `${semitones >= 0 ? '▲' : '▼'}${Math.abs(semitones).toFixed(1)}`;
   }
 
-  private clearBend(midi: number): void {
+  private hideBend(midi: number): void {
     const key = this.keys.get(midi);
     key?.querySelector('.bend')?.remove();
     const label = key?.querySelector<HTMLElement>('.label');
     if (label) delete label.dataset.bend;
-    this.onBend(midi, 0);
   }
 
-  /** MIDI note of the key under a screen point, if any. */
+  /** A finger (or the mouse) lets go: release its key and end its bend. */
+  private lift(id: number): void {
+    if (!this.fingers.has(id)) return;
+    const midi = this.fingers.get(id);
+    if (midi != null && this.gestures.get(id)?.bend) { this.hideBend(midi); this.onBend(midi, 0); }
+    this.gestures.delete(id);
+    this.moveFinger(id, null);
+    this.fingers.delete(id);
+  }
+
+  private liftAll(): void {
+    for (const id of [...this.fingers.keys()]) this.lift(id);
+  }
+
+  /**
+   * MIDI note of the key under a screen point. Above or below the keyboard the
+   * point is taken at the keyboard's edge, so a finger that has slid off it
+   * vertically still plays the key column it is over.
+   */
   private keyAt(x: number, y: number): number | null {
+    const box = this.el.getBoundingClientRect();
+    y = Math.max(box.top + 1, Math.min(box.bottom - 1, y));
     const k = document.elementFromPoint(x, y)?.closest<HTMLElement>('.key');
     return k && this.el.contains(k) ? Number(k.dataset.midi) : null;
   }

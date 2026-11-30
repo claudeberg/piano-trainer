@@ -42,9 +42,9 @@ microphone. Record what you play, on screen or on a real piano, into songs you c
   practised like the built-in ones.
 
 - **Pitch bend**: hold a key and slide up or down to bend it up to ±2 semitones
-  (half a key height from where you touched). The key shows a bar and the bend
-  (▲1.4). Sliding sideways still glides across keys; a finger's first clear
-  movement decides which.
+  (half a key height, after 10 px, from where you touched). The key shows a bar
+  and the bend (▲1.4). Sliding sideways glides across keys at any time, also
+  while bent; a key reached by sliding can be bent too.
 
 ### Song editor
 
