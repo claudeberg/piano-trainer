@@ -224,6 +224,13 @@ const keyboard = new Keyboard(
 );
 $('kbd').append(keyboard.el);
 
+// Start audio on the first touch anywhere (a song, a button, the stage), not
+// on the first note: building and starting the context takes a moment on iOS,
+// which delayed the first note. Safari allows it only in a user gesture, so a
+// key pressed as the very first touch still waits. Also covers rebuilding the
+// context after the screen was locked (audio() does that when it is stale).
+document.addEventListener('pointerdown', () => { audio(); }, { capture: true });
+
 const keysBtn = $<HTMLButtonElement>('keys');
 const picker = new RangePicker(
   (r) => { settings.keys = r; saveSettings(settings); applyRange(); },

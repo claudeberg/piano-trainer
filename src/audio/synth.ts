@@ -35,7 +35,11 @@ export class Synth {
 
   constructor(private readonly ctx: AudioContext) {
     this.out = ctx.createGain();
-    this.out.gain.value = 1;
+    // Fade the output in when the context starts: iOS can pop when output
+    // jumps straight to full level as audio starts (time constant 15 ms: at
+    // full level after ~75 ms).
+    this.out.gain.setValueAtTime(0, ctx.currentTime);
+    this.out.gain.setTargetAtTime(1, ctx.currentTime, 0.015);
     this.out.connect(ctx.destination);
     const imag = new Float32Array(HARMONICS.length + 1);
     HARMONICS.forEach((a, i) => (imag[i + 1] = a)); // sine terms; index 0 is DC
