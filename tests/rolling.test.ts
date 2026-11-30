@@ -4,10 +4,10 @@ import { rollTowards } from '../src/ui/fallingNotes';
 const BPS = 80 / 60; // 80 bpm
 const DT = 1 / 60;   // one 60 Hz frame
 
-function run(beat: number, target: number, seconds: number, dt = DT): number[] {
+function run(beat: number, target: number, seconds: number, dt = DT, lag = target - beat): number[] {
   const out = [beat];
   const frames = Math.round(seconds / dt);
-  for (let i = 0; i < frames; i++) out.push((beat = rollTowards(beat, target, BPS, dt)));
+  for (let i = 0; i < frames; i++) out.push((beat = rollTowards(beat, target, BPS, dt, lag)));
   return out;
 }
 
@@ -22,7 +22,7 @@ describe('rollTowards', () => {
   });
 
   it('never moves more than a smooth amount per frame when far behind', () => {
-    const xs = run(0, 8, 3); // player raced 8 beats ahead
+    const xs = run(0, 8, 3, DT, 1); // player raced 8 one-beat steps ahead
     expect(xs.at(-1)).toBe(8);
     const steps = xs.slice(1).map((x, i) => x - xs[i]);
     // Largest per-frame move at the start: (1.33 + (8 - 1.33) * 4) / 60 ≈ 0.47 beats, then shrinking.
@@ -35,8 +35,27 @@ describe('rollTowards', () => {
   });
 
   it('stays put when already at the step', () => {
-    expect(rollTowards(3, 3, BPS, DT)).toBe(3);
-    expect(rollTowards(4, 3, BPS, DT)).toBe(3);
+    expect(rollTowards(3, 3, BPS, DT, 1)).toBe(3);
+    expect(rollTowards(4, 3, BPS, DT, 1)).toBe(3);
+  });
+});
+
+describe('long notes', () => {
+  it('a 4-beat note rolls away at plain tempo: 3 s at 80 bpm, constant speed', () => {
+    const xs = run(0, 4, 3.5); // lag allowance = the step's length
+    const steps = xs.slice(1).map((x, i) => x - xs[i]).filter((d) => d > 0);
+    for (const d of steps.slice(0, -1)) expect(d).toBeCloseTo(BPS * DT, 9);
+    // 3 s x 60 fps; float rounding can leave one last tiny frame.
+    expect(steps.length).toBeGreaterThanOrEqual(180);
+    expect(steps.length).toBeLessThanOrEqual(181);
+    expect(xs.at(-1)).toBe(4);
+  });
+
+  it('only the part not yet rolled when the player went early is caught up', () => {
+    // Display at 0.5 when the 2-beat step from 1 to 3 is played: 0.5 beats extra.
+    let b = 0.5;
+    b = rollTowards(b, 3, BPS, DT, 2);
+    expect(b - 0.5).toBeCloseTo((BPS + 0.5 * 4) * DT, 9);
   });
 });
 
