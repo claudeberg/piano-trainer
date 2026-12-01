@@ -42,8 +42,10 @@ const UNHEARD_S = 0.4;
  *   starts playing; reported again after the two were merged). Neither is
  *   closed or replaced while it works: an interrupted (screen lock, call) or
  *   suspended context is resumed when the page is visible again and on the
- *   next gesture (a finger lifting, a click, a key: see unlock), and replaced
- *   only if resume() fails.
+ *   next gesture (a finger lifting, a click, a key: see unlock). On iPhone and
+ *   iPad it is replaced if resume() fails or its clock froze; on a Mac only
+ *   once closed, because closing one and making another left Safari silent
+ *   for the site until Safari was restarted.
  * - Audio session type (iOS 17+ API), iPhone/iPad only, changed at most once:
  *   "playback" from the start, so the silent switch does not mute the keys
  *   (the default "auto" plays Web Audio on the ambient channel), then
@@ -89,6 +91,7 @@ export class AudioEngine {
     }
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) { this.primed = null; return; } // back: the next gesture plays the silence again
+      if (this.ctx) this.markClock(this.ctx); // time away is not a frozen clock: the browser may not have run it
       // Waking here is allowed on some browsers; on iOS it is refused, and the next gesture (unlock) does it.
       if (this.ctx) this.resume(this.ctx);
       if (this.micCtx) void this.micCtx.resume().catch(() => { /* rebuilt on next capture */ });
@@ -97,7 +100,10 @@ export class AudioEngine {
 
   /** The context and synth, made if needed; call from a user gesture the first time. */
   get(): { ctx: AudioContext; synth: Synth } {
-    if (this.ctx && this.frozen(this.ctx)) this.broken = true;
+    // Rebuilding is for iPhone/iPad, whose contexts break after the background. On a Mac,
+    // closing a context and making another left Safari silent for the site until it was
+    // restarted, so there a context is only ever resumed (and replaced only once closed).
+    if (IOS && this.ctx && this.frozen(this.ctx)) this.broken = true;
     if (this.ctx && (this.broken || this.ctx.state === 'closed')) {
       void this.ctx.close().catch(() => { /* already closed */ });
       this.ctx = null;
@@ -198,7 +204,7 @@ export class AudioEngine {
 
   private resume(c: AudioContext): void {
     if (c.state === 'running') return;
-    const failed = () => { if (this.ctx === c) this.broken = true; };
+    const failed = () => { if (IOS && this.ctx === c) this.broken = true; }; // see get(): no rebuilding on a Mac
     c.resume()
       // iOS can resolve resume() and leave the context suspended or "interrupted".
       .then(() => setTimeout(() => { if (c.state !== 'running') failed(); }, RESUME_CHECK_MS))

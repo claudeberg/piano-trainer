@@ -348,8 +348,12 @@ export class Synth {
    * curve of the MIDI DLS Level 1 spec (assumed; any monotonic curve would do here).
    */
   noteOn(midi: number, velocity = VELOCITY_REF): void {
-    // Not yet allowed to sound (iOS: before the first finished tap): kept, to be played once it is (see takeUnheard).
-    if (this.ctx.state !== 'running') this.unheard.push({ midi, velocity, at: performance.now() });
+    // Not allowed to sound: the context is not running and this press is no user gesture to start it
+    // (iOS: a finger going down before the first finished tap). Kept, to be played once it can (see
+    // takeUnheard). A press that is a gesture (a mouse click on a Mac) starts the context and sounds
+    // by itself, so it is not kept: kept, it was played a second time.
+    const activation = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation;
+    if (this.ctx.state !== 'running' && !activation?.isActive) this.unheard.push({ midi, velocity, at: performance.now() });
     this.noteOff(midi);
     const samples = this.sound.sampled ? pianoSamples() : null;
     if (samples) { this.sampleOn(samples, midi, velocity); return; }
