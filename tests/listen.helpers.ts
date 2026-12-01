@@ -6,14 +6,6 @@ import { buildSteps, type Hand, type NoteEvent } from '../src/music/score';
 import { SONGS } from '../src/music/songs';
 import type { RealStrike } from './real';
 
-/**
- * The songs the listening simulations run on: the first seven, at their Easy
- * level (the arrangements the measured figures in README.md come from).
- * Other songs and levels are checked for structure in score.test.ts.
- */
-export const LISTEN_SONGS = ['c-scale', 'mary', 'twinkle', 'frere-jacques', 'ode-to-joy', 'jingle-bells', 'fur-elise']
-  .map((id) => SONGS.find((s) => s.id === id)!);
-
 /** Score-informed listening as in main.ts (built-in listener): where the session got to, and mistakes. */
 export function listen(events: NoteEvent[], hands: Set<Hand>, audio: Float32Array) {
   const session = new PracticeSession(buildSteps(events, hands), { ignoreOctave: false });

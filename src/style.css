@@ -412,14 +412,12 @@ button.primary { background: var(--right); border-color: var(--right); }
 .sheet-row > span:first-child { color: var(--text); }
 .sheet-row select { max-width: 60%; }
 .sheet-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-/* Song library: one row per song, a button per level. */
+/* Song library: one tappable row per song. */
 .song-list h3:first-child { margin-top: 10px; }
-.lib-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 52px; border-bottom: 1px solid #2a2f3b; flex-wrap: wrap; padding: 4px 0; }
+.lib-row { display: flex; align-items: center; width: 100%; min-height: 52px; padding: 6px 4px; text-align: left; background: none; border: none; border-bottom: 1px solid #2a2f3b; border-radius: 0; }
 .lib-name { display: flex; flex-direction: column; min-width: 0; }
 .lib-name small { color: var(--muted); font-size: 12px; }
 .lib-row.current .lib-name > span { color: var(--right); font-weight: 600; }
-.lib-levels button { min-height: 40px; padding: 0 12px; font-size: 14px; }
-.lib-levels button[aria-pressed='true'] { background: var(--right); color: #fff; }
 .sheet-cols { display: grid; grid-template-columns: 1fr; gap: 0 32px; }
 /* On/off switches. */
 input.switch { appearance: none; -webkit-appearance: none; width: 51px; height: 31px; border-radius: 16px; background: #3a4050; position: relative; margin: 0; flex: none; transition: background 150ms; }

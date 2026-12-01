@@ -1,0 +1,143 @@
+{
+  "mutopiaCommit": "2144afd6f52d56c5b6995b8b589ef1268b3139f0",
+  "levelsSource": "G. Henle Verlag, levels of difficulty 1-9 (https://www.henle.de/en/levels-of-difficulty/), as listed on each edition's page (see levelUrl)",
+  "pieces": [
+    {
+      "id": "petzold-minuet-g",
+      "title": "Minuet in G major",
+      "by": "Christian Petzold",
+      "work": "BWV Anh. 114",
+      "level": 1,
+      "levelUrl": "https://www.henle.de/us/Notebook-for-Anna-Magdalena-Bach/HN-349",
+      "ly": "ftp/BachJS/BWVAnh114/anna-magdalena-04/anna-magdalena-04.ly",
+      "midi": "anna-magdalena-04.midi"
+    },
+    {
+      "id": "petzold-minuet-g-minor",
+      "title": "Minuet in G minor",
+      "by": "Christian Petzold",
+      "work": "BWV Anh. 115",
+      "level": 1,
+      "levelUrl": "https://www.henle.de/en/levels-of-difficulty/",
+      "ly": "ftp/BachJS/BWVAnh115/anna-magdalena-05/anna-magdalena-05.ly",
+      "midi": "anna-magdalena-05.midi"
+    },
+    {
+      "id": "burgmuller-candeur",
+      "title": "La candeur",
+      "by": "Friedrich Burgmüller",
+      "work": "Op. 100 No. 1",
+      "level": 1,
+      "levelUrl": "https://www.henle.de/25-Etudes-op.-100/HN-1726",
+      "ly": "ftp/BurgmullerJFF/O100/25EF-01/25EF-01.ly",
+      "midi": "25EF-01.midi",
+      "fixes": [
+        {
+          "from": "f8'-5_\\p",
+          "to": "f8-5_\\p",
+          "why": "typo: an octave mark after the duration, a syntax error in current LilyPond; the note is F5 (nearest F to the preceding G5), the figure F-D-C-B the bar repeats"
+        }
+      ]
+    },
+    {
+      "id": "burgmuller-arabesque",
+      "title": "L'Arabesque",
+      "by": "Friedrich Burgmüller",
+      "work": "Op. 100 No. 2",
+      "level": 1,
+      "levelUrl": "https://www.henle.de/25-Etudes-op.-100/HN-1726",
+      "ly": "ftp/BurgmullerJFF/O100/25EF-02/25EF-02.ly",
+      "midi": "25EF-02.midi"
+    },
+    {
+      "id": "schumann-melodie",
+      "title": "Melodie",
+      "by": "Robert Schumann",
+      "work": "Album for the Young, Op. 68 No. 1",
+      "level": 2,
+      "levelUrl": "https://www.henle.de/en/Album-for-the-Young-op.-68/HN-45",
+      "ly": "ftp/SchumannR/O68/schumann-op68-01-melodie/schumann-op68-01-melodie.ly",
+      "midi": "schumann-op68-01-melodie.midi"
+    },
+    {
+      "id": "schumann-soldatenmarsch",
+      "title": "Soldatenmarsch",
+      "by": "Robert Schumann",
+      "work": "Album for the Young, Op. 68 No. 2",
+      "level": 2,
+      "levelUrl": "https://www.henle.de/en/Album-for-the-Young-op.-68/HN-45",
+      "ly": "ftp/SchumannR/O68/schumann-op68-02-marche-militaire/schumann-op68-02-marche-militaire.ly",
+      "midi": "schumann-op68-02-marche-militaire.midi"
+    },
+    {
+      "id": "schumann-trallerliedchen",
+      "title": "Trällerliedchen",
+      "by": "Robert Schumann",
+      "work": "Album for the Young, Op. 68 No. 3",
+      "level": 2,
+      "levelUrl": "https://www.henle.de/en/Album-for-the-Young-op.-68/HN-45",
+      "ly": "ftp/SchumannR/O68/schumann-op68-03-chanson-fredonnee/schumann-op68-03-chanson-fredonnee.ly",
+      "midi": "schumann-op68-03-chanson-fredonnee.midi"
+    },
+    {
+      "id": "schumann-stuckchen",
+      "title": "Stückchen",
+      "by": "Robert Schumann",
+      "work": "Album for the Young, Op. 68 No. 5",
+      "level": 2,
+      "levelUrl": "https://www.henle.de/en/Album-for-the-Young-op.-68/HN-45",
+      "ly": "ftp/SchumannR/O68/schumann-op68-05-petite-piece/schumann-op68-05-petite-piece.ly",
+      "midi": "schumann-op68-05-petite-piece.midi"
+    },
+    {
+      "id": "bach-prelude-c",
+      "title": "Prelude in C major",
+      "by": "J. S. Bach",
+      "work": "Well-Tempered Clavier I, BWV 846",
+      "level": 2,
+      "levelUrl": "https://www.henle.de/en/levels-of-difficulty/",
+      "ly": "ftp/BachJS/BWV846/wtk1-prelude1/wtk1-prelude1.ly",
+      "midi": "wtk1-prelude1.midi"
+    },
+    {
+      "id": "schumann-wilder-reiter",
+      "title": "Wilder Reiter",
+      "by": "Robert Schumann",
+      "work": "Album for the Young, Op. 68 No. 8",
+      "level": 3,
+      "levelUrl": "https://www.henle.de/en/Album-for-the-Young-op.-68/HN-45",
+      "ly": "ftp/SchumannR/O68/schumann-op68-08-cavalier-sauvage/schumann-op68-08-cavalier-sauvage.ly",
+      "midi": "schumann-op68-08-cavalier-sauvage.midi"
+    },
+    {
+      "id": "schumann-frohlicher-landmann",
+      "title": "Fröhlicher Landmann",
+      "by": "Robert Schumann",
+      "work": "Album for the Young, Op. 68 No. 10",
+      "level": 3,
+      "levelUrl": "https://www.henle.de/en/Album-for-the-Young-op.-68/HN-45",
+      "ly": "ftp/SchumannR/O68/schumann-op68-10-gai-laboureur/schumann-op68-10-gai-laboureur.ly",
+      "midi": "schumann-op68-10-gai-laboureur.midi"
+    },
+    {
+      "id": "clementi-sonatina-1",
+      "title": "Sonatina in C major, 1st movement",
+      "by": "Muzio Clementi",
+      "work": "Op. 36 No. 1",
+      "level": 3,
+      "levelUrl": "https://www.henle.de/en/Six-Piano-Sonatinas-op.-36/HN-848",
+      "ly": "ftp/ClementiM/O36/sonatina-1/sonatina-1.ly",
+      "midi": "sonatina-1.midi"
+    },
+    {
+      "id": "beethoven-fur-elise",
+      "title": "Für Elise",
+      "by": "Ludwig van Beethoven",
+      "work": "WoO 59",
+      "level": 3,
+      "levelUrl": "https://www.henle.de/Am-Klavier-9-bekannte-Originalstuecke/HN-1808",
+      "ly": "ftp/BeethovenLv/WoO59/fur_Elise_WoO59/fur_Elise_WoO59.ly",
+      "midi": "fur_Elise_WoO59.midi"
+    }
+  ]
+}

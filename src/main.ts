@@ -1,5 +1,6 @@
 import './style.css';
-import { SONGS, SONG_SOURCES, LEVELS, FREE_PLAY, DEFAULT_BPM, type Song } from './music/songs';
+import { SONGS, FREE_PLAY, DEFAULT_BPM, type Song } from './music/songs';
+import { LIBRARY } from './music/library';
 import { buildSteps, type Hand } from './music/score';
 import {
   loadUserSongs, saveUserSongs, toSong, copyOf, newSongId,
@@ -97,47 +98,40 @@ let userSongs = loadUserSongs();
 const findSong = (id: string): Song | undefined => {
   if (id === FREE_PLAY.id) return FREE_PLAY;
   const u = userSongs.find((x) => x.id === id);
-  return u ? toSong(u) : SONGS.find((x) => x.id === id);
+  return u ? toSong(u) : SONGS.find((x) => x.id === id) ?? LIBRARY.find((x) => x.id === id);
 };
 const isFree = () => song.id === FREE_PLAY.id;
 
 /**
- * The song library: Free play, every built-in song with a button per level
- * it is arranged for, then the user's own songs. Choosing one loads it.
+ * The song library: Free play, the songs, the complete pieces grouped by
+ * difficulty (G. Henle's levels), then the user's own songs.
  */
 function fillSongList(): void {
-  const choice = (label: string, id: string, title?: string) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.textContent = label;
-    if (title) b.title = title;
-    b.dataset.song = id;
-    b.setAttribute('aria-pressed', String(id === song.id));
-    b.addEventListener('click', () => selectSong(id));
-    return b;
-  };
-  const row = (name: string, by: string | null, buttons: HTMLButtonElement[], current: boolean) => {
-    const r = document.createElement('div');
-    r.className = 'lib-row' + (current ? ' current' : '');
-    const n = document.createElement('div');
+  const row = (id: string, name: string, detail: string | null) => {
+    const r = document.createElement('button');
+    r.type = 'button';
+    r.className = 'lib-row' + (id === song.id ? ' current' : '');
+    r.dataset.song = id;
+    r.setAttribute('aria-pressed', String(id === song.id));
+    const n = document.createElement('span');
     n.className = 'lib-name';
     n.append(Object.assign(document.createElement('span'), { textContent: name }));
-    if (by) n.append(Object.assign(document.createElement('small'), { textContent: by }));
-    const seg = document.createElement('div');
-    seg.className = 'seg lib-levels';
-    seg.append(...buttons);
-    r.append(n, seg);
+    if (detail) n.append(Object.assign(document.createElement('small'), { textContent: detail }));
+    r.append(n);
+    r.addEventListener('click', () => selectSong(id));
     return r;
   };
   const heading = (text: string) => Object.assign(document.createElement('h3'), { textContent: text });
-  const out: HTMLElement[] = [row(FREE_PLAY.title, 'Play anything; what you play rises up the screen', [choice('Play', FREE_PLAY.id)], isFree()), heading('Songs')];
-  for (const src of SONG_SOURCES) {
-    const levels = LEVELS.map((l) => ({ l, s: SONGS.find((x) => x.source === src.id && x.level === l.id) })).filter((x) => x.s);
-    out.push(row(src.title, src.by, levels.map(({ l, s }) => choice(l.title, s!.id, `${src.title}, ${l.title.toLowerCase()} left hand`)), song.source === src.id));
+  const out: HTMLElement[] = [row(FREE_PLAY.id, FREE_PLAY.title, 'Play anything; what you play rises up the screen'), heading('Songs')];
+  for (const s of SONGS) out.push(row(s.id, s.title, null));
+  const levels = [...new Set(LIBRARY.map((p) => p.level))].sort((a, b) => a - b);
+  for (const level of levels) {
+    out.push(heading(`Pieces · level ${level} of 9`));
+    for (const p of LIBRARY.filter((x) => x.level === level)) out.push(row(p.id, p.title, `${p.by} · ${p.work}`));
   }
   if (userSongs.length) {
     out.push(heading('My songs'));
-    for (const u of userSongs) out.push(row(u.title, null, [choice('Play', u.id)], u.id === song.id));
+    for (const u of userSongs) out.push(row(u.id, u.title, null));
   }
   songList.replaceChildren(...out);
 }
