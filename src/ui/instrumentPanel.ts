@@ -1,3 +1,4 @@
+import { morphSize } from './motion';
 import { T60_TAUS, type SoundDef } from '../audio/synth';
 import { HARMONICS, LIMITS, cloneSound } from '../audio/instruments';
 import { bindPointers } from './pointers';
@@ -272,7 +273,10 @@ export class InstrumentPanel {
     this.h.change(cloneSound(this.def));
   }
 
-  private draw(): void {
+  /** Rows shown or hidden (sound kind, wah and vibrato on or off): the panel grows or shrinks to them. */
+  private draw(): void { morphSize(this.el, 'height', () => this.drawRows()); }
+
+  private drawRows(): void {
     const sampled = !!this.def.sampled;
     this.harm.hidden = sampled;
     this.drawNote();

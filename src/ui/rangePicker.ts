@@ -1,3 +1,4 @@
+import { setShown } from './motion';
 import { bindPointers } from './pointers';
 import { midiToName } from '../music/notes';
 import { pianoEdges, nearestStop, moveEnd, panRange, PIANO_LOW, PIANO_HIGH } from './layout';
@@ -62,17 +63,17 @@ export class RangePicker {
   show(range: KeyRange, fitted: [number, number]): void {
     this.range = { ...range };
     this.fitted = fitted;
-    this.el.hidden = false;
+    setShown(this.el, true);
     this.draw();
   }
 
   /** The current song changed while open: refresh what "Fit song" shows. */
   setFitted(fitted: [number, number]): void {
     this.fitted = fitted;
-    if (!this.el.hidden) this.draw();
+    this.draw();
   }
 
-  hide(): void { this.el.hidden = true; }
+  hide(): void { setShown(this.el, false); }
 
   private set(r: KeyRange): void {
     this.range = r;

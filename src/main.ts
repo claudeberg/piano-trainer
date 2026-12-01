@@ -23,6 +23,8 @@ import { TimingPanel } from './ui/timingPanel';
 import { Conductor } from './timing';
 import { SOUNDS, DEFAULT_SOUND, builtInSound, VELOCITY_REF, type SoundDef } from './audio/synth';
 import { Player } from './audio/player';
+import { KeyMotion } from './ui/keyMotion';
+import { setShown, morphSize, fadeIn, easeOut, reducedMotion, MOTION_MS } from './ui/motion';
 import { loadInstruments, saveInstruments, newInstrumentId, cloneSound } from './audio/instruments';
 import { InstrumentPanel } from './ui/instrumentPanel';
 import { loadPianoSamples } from './audio/pianoSamples';
@@ -300,7 +302,7 @@ const pedalPanel = new PedalPanel({
 }, settings.pedalMode);
 $('play').prepend(pedalPanel.el);
 function showPedalPanel(): void {
-  pedalPanel.el.hidden = !settings.pedalPanel;
+  setShown(pedalPanel.el, settings.pedalPanel, 'width');
   pedalSwitch.checked = settings.pedalPanel;
 }
 pedalSwitch.addEventListener('change', () => {
@@ -365,6 +367,26 @@ timingPanel.el.classList.add('embedded'); // part of the settings sheet (no Done
 let raf = 0;
 let lastFrame = 0;
 let shownStep = -1;
+/**
+ * A jump of the song position (restart, playback from the start) is drawn as
+ * a quick scroll there: how far the notes still have to go, and since when.
+ */
+let jump: { beats: number; t0: number } | null = null;
+/** Duration of that scroll (ms): longer than a UI move, it can cross a whole song. */
+const JUMP_MS = 2 * MOTION_MS;
+/** The notes were at `from` (beats) and the conductor has just jumped: scroll there. */
+function scrollFrom(from: number): void {
+  if (reducedMotion() || from === conductor.beat) return;
+  jump = { beats: from - conductor.beat, t0: performance.now() };
+  kick();
+}
+/** Beats the drawn notes are still away from the song position (0 when not scrolling). */
+function jumpOffset(now: number): number {
+  if (!jump) return 0;
+  const t = (now - jump.t0) / JUMP_MS;
+  if (t >= 1) { jump = null; return 0; }
+  return jump.beats * (1 - easeOut(t));
+}
 function kick(): void {
   if (!raf) { lastFrame = performance.now(); raf = requestAnimationFrame(frame); }
 }
@@ -375,8 +397,9 @@ function frame(now: number): void {
   if (heldEarly.size) countHeldEarly();
   if (session.position !== shownStep) render(); // a step was missed by timing
   else if (conductor.over && $('done').hidden) render(); // the last note has run its length
-  falling.draw(conductor.beat);
-  raf = conductor.moving ? requestAnimationFrame(frame) : 0;
+  const j = jumpOffset(now);
+  falling.draw(conductor.beat + j);
+  raf = conductor.moving || j ? requestAnimationFrame(frame) : 0;
 }
 
 /** Notes the timing rules gave up on: show them as wrong. */
@@ -397,6 +420,8 @@ function loadSong(s: Song): void {
   conductor.lenient = mode === 'calibrate';
   session.timing = conductor;
   falling.setSong(s.events.filter((e) => hands.has(e.hand)), s.barStarts, s.beatsPerBar);
+  jump = null; // another song: its notes fade in, they do not scroll from the last one's
+  fadeIn(falling.el);
   makeDriver();
   applyRange();
   // Listening follows the song in free play and judges it otherwise: switch over.
@@ -422,7 +447,15 @@ let editorFirst: readonly number[] = [];
 let keyWin: KeyWindow | null = null;
 let shownRange = '';
 const strip = new KeyStrip((w) => { keyWin = w; showKeys(); });
+/** The keys, the notes above them and the editor's roll slide to the keys shown. */
+const keyMotion = new KeyMotion((keys, whites) => {
+  keyboard.setLayout(keys, whites);
+  falling.setLayout(keys);
+  rising.setLayout(keys);
+  if (editor.active) editor.keysLaidOut(keys);
+});
 $('kbd').before(strip.el);
+keyboard.onLit = (midis) => strip.setLit(midis);
 
 /** Notes the player is to play now (the window keeps them on screen). */
 function notesDue(): number[] {
@@ -454,13 +487,11 @@ function fitWindow(): void {
 function showKeys(): void {
   const whites = whitesOf(...fullRange);
   const [lo, hi] = keyWin ? windowRange(whites, keyWin) : fullRange;
-  strip.el.hidden = !keyWin;
+  setShown(strip.el, !!keyWin);
   if (keyWin) strip.set(...fullRange, keyWin);
   if (shownRange === `${lo}-${hi}`) return;
   shownRange = `${lo}-${hi}`;
-  keyboard.setRange(lo, hi);
-  falling.setRange(lo, hi);
-  rising.setRange(lo, hi);
+  keyMotion.show(lo, hi);
   if (editor.active) editor.keysShown(lo, hi);
 }
 
@@ -564,8 +595,13 @@ function render(): void {
   $('resetCal').hidden = !calibrated || useNeural();
   calBtn.hidden = useNeural();
   handBtns.forEach((b) => b.setAttribute('aria-checked', String(b.dataset.hands === settings.hands)));
-  $('songTitle').textContent = song.title;
-  $('songHands').textContent = ` · ${{ L: 'Left', R: 'Right', LR: 'Both' }[settings.hands]}`;
+  const hands = ` · ${{ L: 'Left', R: 'Right', LR: 'Both' }[settings.hands]}`;
+  if ($('songTitle').textContent !== song.title || $('songHands').textContent !== hands) {
+    morphSize(songBtn, 'width', () => { // the buttons beside it slide along
+      $('songTitle').textContent = song.title;
+      $('songHands').textContent = hands;
+    });
+  }
   listenBtn.setAttribute('aria-pressed', String(mode === 'listen'));
   const on = player?.playing ?? false;
   playBtn.querySelector('.ic')!.textContent = on ? '■' : '▶';
@@ -600,7 +636,7 @@ function startPlayback(): void {
   const notes = song.events.filter((e) => hands.has(e.hand))
     .map((e) => ({ midi: e.midi, start: e.start / bps, duration: e.dur / bps, velocity: VELOCITY_REF }));
   conductor.scrubStart();
-  if (session.finished) conductor.scrubTo(-Infinity); // clamped to the lead-in
+  if (session.finished) { const from = conductor.beat; conductor.scrubTo(-Infinity); scrollFrom(from); } // clamped to the lead-in
   // A new player each time: the synth is rebuilt after the screen has been locked.
   player = new Player(audio().synth, (m, on) => keyboard.setSounding(m, on));
   player.play(notes, conductor.beat / bps, (s) => conductor.scrubTo(s * bps), () => {
@@ -722,7 +758,7 @@ async function setMode(m: Mode): Promise<void> {
   if (m === 'listen' && useNeural() && !isFree()) neural.start(micRate);
   else if (!liveSink) neural.stop();
   conductor.lenient = m === 'calibrate';
-  if (m === 'calibrate') { stopPlayback(); session.restart(); conductor.restart(); }
+  if (m === 'calibrate') { stopPlayback(); const from = conductor.beat; session.restart(); conductor.restart(); scrollFrom(from); }
   makeDriver();
   releaseMicIfUnused();
   render();
@@ -843,6 +879,7 @@ const editor = new EditorPanel({
 
 function openEditor(u: UserSong): void {
   stopPlayback();
+  openSheet(null); // it slides away rather than vanishing with the practice view
   void setMode('idle');
   document.body.classList.add('editing');
   editor.open(u, $('stage'));
@@ -904,8 +941,8 @@ function fillEditorSongList(): void {
 }
 
 function showError(msg: string | null): void {
-  $('error').hidden = msg === null;
-  $('error').textContent = msg ?? '';
+  if (msg !== null) $('error').textContent = msg; // kept while it shrinks away
+  setShown($('error'), msg !== null);
 }
 
 // ---- wiring ----
@@ -1034,7 +1071,15 @@ function offerRestart(show: boolean): void {
   if (show) restartTimer = window.setTimeout(() => offerRestart(false), 4000);
 }
 $('readoutBtn').addEventListener('click', () => offerRestart(restartBtn.hidden !== false));
-const restart = () => { stopPlayback(); session.restart(); conductor.restart(); makeDriver(); render(); };
+const restart = () => {
+  stopPlayback();
+  const from = conductor.beat;
+  session.restart();
+  conductor.restart();
+  scrollFrom(from);
+  makeDriver();
+  render();
+};
 restartBtn.addEventListener('click', () => { offerRestart(false); restart(); });
 $('again').addEventListener('click', restart);
 const listenSel = $<HTMLSelectElement>('listenWith');

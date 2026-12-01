@@ -85,7 +85,9 @@ export class PianoRoll {
     this.el.addEventListener('wheel', (e) => this.wheel(e), { passive: false });
   }
 
-  setRange(low: number, high: number): void { this.keys = keyLayout(low, high); this.invalidate(); }
+  setRange(low: number, high: number): void { this.setLayout(keyLayout(low, high)); }
+  /** Keys laid out for the keyboard below (see Keyboard.setLayout). */
+  setLayout(keys: readonly KeyRect[]): void { this.keys = [...keys]; this.invalidate(); }
   setGrid(grid: number): void { this.grid = grid; this.invalidate(); }
   setMulti(on: boolean): void { this.multi = on; }
   setPlayhead(beat: number | null): void {

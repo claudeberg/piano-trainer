@@ -18,8 +18,11 @@ export abstract class KeyCanvas {
   }
 
   /** Keys shown below. */
-  setRange(low: number, high: number): void {
-    this.keys = keyLayout(low, high);
+  setRange(low: number, high: number): void { this.setLayout(keyLayout(low, high)); }
+
+  /** Keys laid out for the keyboard below (see Keyboard.setLayout). */
+  setLayout(keys: readonly KeyRect[]): void {
+    this.keys = [...keys];
     this.redraw();
   }
 

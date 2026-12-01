@@ -1,7 +1,7 @@
 import { bindPointers } from './pointers';
 import { midiToName, pitchClassName } from '../music/notes';
 import type { Hand } from '../music/score';
-import { keyLayout, BLACK_H } from './layout';
+import { keyLayout, BLACK_H, type KeyRect } from './layout';
 
 /** correct: right (and on time, when timed). early/late: right but off the timing window. */
 export type Flash = 'correct' | 'wrong' | 'early' | 'late' | 'heard';
@@ -43,6 +43,9 @@ export class Keyboard {
   private keys = new Map<number, HTMLElement>();
   /** True while a finger (or the mouse) holds a key: changing the range now would release it. */
   get pressed(): boolean { return this.fingers.size > 0; }
+  /** Called when the keys lit as pressed change: held on screen, or sounding (heard, played back). */
+  onLit: (midis: ReadonlySet<number>) => void = () => {};
+  private litChanged(): void { this.onLit(new Set([...this.holds.keys(), ...this.sounding])); }
 
   /** White keys in the current range (their width decides how many keys are labelled). */
   private whites = 1;
@@ -173,40 +176,59 @@ export class Keyboard {
     if (was !== null) {
       const n = (this.holds.get(was) ?? 1) - 1;
       if (n > 0) this.holds.set(was, n);
-      else { this.holds.delete(was); this.keys.get(was)?.classList.remove('down'); this.onRelease(was); }
+      else { this.holds.delete(was); this.keys.get(was)?.classList.remove('down'); this.onRelease(was); this.litChanged(); }
     }
     if (midi !== null) {
       const n = (this.holds.get(midi) ?? 0) + 1;
       this.holds.set(midi, n);
-      if (n === 1) { this.keys.get(midi)?.classList.add('down'); this.onPress(midi); }
+      if (n === 1) { this.keys.get(midi)?.classList.add('down'); this.onPress(midi); this.litChanged(); }
     }
   }
 
   setRange(low: number, high: number): void {
-    // Release anything held: those keys may not exist in the new range.
-    for (const id of [...this.fingers.keys()]) this.moveFinger(id, null);
-    this.el.replaceChildren();
-    this.keys.clear();
-    const layout = keyLayout(low, high);
-    this.whites = layout.filter((k) => !k.black).length;
+    const keys = keyLayout(low, high);
+    this.setLayout(keys, keys.filter((k) => !k.black).length);
+  }
+
+  /**
+   * Lay out these keys (x, w: fractions of the keyboard's width; keys outside
+   * 0..1 are off-screen, during a move between ranges), `whites` white keys
+   * wide. Keys already there are kept, so a key held stays held; keys no longer
+   * laid out are released.
+   */
+  setLayout(layout: readonly KeyRect[], whites: number): void {
+    const want = new Set(layout.map((k) => k.midi));
+    for (const [id, m] of [...this.fingers]) if (m !== null && !want.has(m)) this.moveFinger(id, null);
+    for (const [m, el] of [...this.keys]) if (!want.has(m)) { el.remove(); this.keys.delete(m); }
+    this.whites = whites;
+    let order = true; // keys in pitch order in the page (later ones are drawn on top)
+    let prev: HTMLElement | null = null;
     for (const k of layout) {
-      const el = document.createElement('div');
-      el.className = k.black ? 'key black' : 'key white';
-      if (k.midi === 60) el.classList.add('middle-c');
-      if (k.midi % 12 === 0) el.classList.add('c');
-      el.dataset.midi = String(k.midi);
+      let el = this.keys.get(k.midi);
+      if (!el) {
+        el = document.createElement('div');
+        el.className = k.black ? 'key black' : 'key white';
+        if (k.midi === 60) el.classList.add('middle-c');
+        if (k.midi % 12 === 0) el.classList.add('c');
+        el.dataset.midi = String(k.midi);
+        if (k.black) el.style.height = `${BLACK_H * 100}%`;
+        const label = document.createElement('span');
+        label.className = 'label';
+        label.dataset.label = pitchClassName(k.midi) === 'C' ? midiToName(k.midi) : pitchClassName(k.midi);
+        el.append(label);
+        this.keys.set(k.midi, el);
+        if (this.targets.has(k.midi)) el.classList.add('target', `hand-${this.targets.get(k.midi)}`);
+        if (this.sounding.has(k.midi)) el.classList.add('sounding');
+        order = false;
+      }
+      if (prev && prev.nextElementSibling !== el) order = false;
+      prev = el;
       el.style.left = `${k.x * 100}%`;
       el.style.width = `${k.w * 100}%`;
-      if (k.black) el.style.height = `${BLACK_H * 100}%`;
-      const label = document.createElement('span');
-      label.className = 'label';
-      label.dataset.label = pitchClassName(k.midi) === 'C' ? midiToName(k.midi) : pitchClassName(k.midi);
-      el.append(label);
-      this.el.append(el);
-      this.keys.set(k.midi, el);
     }
-    this.setTargets(this.targets);
-    for (const m of this.sounding) this.keys.get(m)?.classList.add('sounding');
+    if (!order || this.el.firstElementChild !== this.keys.get(layout[0]?.midi)) {
+      this.el.append(...layout.map((k) => this.keys.get(k.midi)!)); // moves the kept ones; nothing is released
+    }
     this.fitLabels();
   }
 
@@ -236,6 +258,7 @@ export class Keyboard {
   setSounding(midi: number, on: boolean): void {
     if (on) this.sounding.add(midi); else this.sounding.delete(midi);
     this.keys.get(midi)?.classList.toggle('sounding', on);
+    this.litChanged();
   }
 
   /** End every heard note (listening stopped: their ends will not come). */
