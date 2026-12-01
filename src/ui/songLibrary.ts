@@ -1,4 +1,4 @@
-import { MOTION_MS, EASE, reducedMotion } from './motion';
+import { MOTION_MS, EASE } from './motion';
 
 /** A song as the library lists it. */
 export interface LibraryEntry {
@@ -38,13 +38,17 @@ const surname = (by: string) => by.split(' ').at(-1) ?? by;
 /**
  * The song library: a start page with Free play (in practice), search and the
  * categories (Songs, Pieces by level, Pieces by composer, My songs); each opens
- * a page of its songs, with a back button to where it was opened from. Pages
- * slide in and out. The current song is marked, and so is the way to it.
+ * a page of its songs, with a back button to where it was opened from. A page
+ * opened slides in over the one it came from (back: the other way), and the
+ * library's height follows. The current song is marked, and so is the way to it.
  */
 export class SongLibraryView {
   readonly el: HTMLElement;
-  private readonly head: HTMLElement;
-  private readonly body: HTMLElement;
+  /** The page shown: its head (back button, title), and its rows. */
+  private pageEl!: HTMLElement;
+  private head!: HTMLElement;
+  private body!: HTMLElement;
+  /** Search, on the start page only (moved into it whenever it is drawn). */
   private readonly search: HTMLInputElement;
   private stack: Page[] = [{ kind: 'home' }];
   private current = '';
@@ -56,17 +60,24 @@ export class SongLibraryView {
   ) {
     this.el = document.createElement('div');
     this.el.className = 'library';
-    this.head = document.createElement('div');
-    this.head.className = 'lib-head';
     this.search = document.createElement('input');
     this.search.type = 'search';
     this.search.placeholder = 'Search songs and composers';
     this.search.setAttribute('aria-label', 'Search the library');
     this.search.className = 'lib-search';
     this.search.addEventListener('input', () => this.draw());
+    this.newPage();
+    this.el.append(this.pageEl);
+  }
+
+  private newPage(): void {
+    this.pageEl = document.createElement('div');
+    this.pageEl.className = 'lib-page';
+    this.head = document.createElement('div');
+    this.head.className = 'lib-head';
     this.body = document.createElement('div');
     this.body.className = 'lib-body';
-    this.el.append(this.head, this.search, this.body);
+    this.pageEl.append(this.head, this.body);
   }
 
   /** Open on the page of the current song (the way back leads up to the start page). */
@@ -123,8 +134,10 @@ export class SongLibraryView {
     }
   }
 
-  /** dir: 1 a page was opened (it slides in from the right), -1 back (from the left), 0 redraw. */
+  /** dir: 1 a page was opened (it slides in from the right), -1 back (from the left), 0 redraw in place. */
   private draw(dir = 0): void {
+    const old = dir ? this.pageEl : null;
+    if (old) this.newPage();
     const all = this.entries();
     const p = this.page;
     const q = this.search.value.trim().toLowerCase();
@@ -139,7 +152,8 @@ export class SongLibraryView {
       this.head.append(b);
     }
     this.head.append(Object.assign(document.createElement('h3'), { textContent: this.title(p) }));
-    this.search.hidden = p.kind !== 'home';
+    if (p.kind === 'home') { if (this.search.parentElement !== this.pageEl) this.head.after(this.search); }
+    else if (this.search.parentElement === this.pageEl) this.search.remove();
 
     const rows: HTMLElement[] = [];
     const pieces = all.filter((e) => e.group === 'pieces');
@@ -180,7 +194,7 @@ export class SongLibraryView {
       for (const e of list) rows.push(this.songRow(e, [`Level ${e.level}`, e.work, duration(e.seconds)].filter(Boolean).join(' · ')));
     }
     this.body.replaceChildren(...rows);
-    if (dir) this.slide(dir);
+    if (old) this.swap(old, dir);
   }
 
   /** What a song row says under its title. */
@@ -228,10 +242,27 @@ export class SongLibraryView {
     return Object.assign(document.createElement('p'), { className: 'lib-note', textContent: text });
   }
 
-  /** The new page slides in from the side it comes from. */
-  private slide(dir: number): void {
+  /**
+   * Page change as in iOS navigation, and the library grows or shrinks to the
+   * new page's height.
+   */
+  private swap(old: HTMLElement, dir: number): void {
+    const h0 = this.el.getBoundingClientRect().height;
+    old.classList.add('leaving'); // laid over the new page, out of the flow
+    this.el.append(this.pageEl);
+    const h1 = this.el.getBoundingClientRect().height;
     this.el.scrollIntoView?.({ block: 'nearest' });
-    if (reducedMotion() || typeof this.body.animate !== 'function') return;
-    this.body.animate([{ transform: `translateX(${dir * 40}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: MOTION_MS, easing: EASE });
+    if (typeof this.el.animate !== 'function') { old.remove(); return; }
+    const o = { duration: MOTION_MS, easing: EASE };
+    this.el.animate([{ height: `${h0}px` }, { height: `${h1}px` }], o);
+    // Opening: the new page slides over the old, which moves a little left and fades.
+    // Back: the old page slides off to the right, uncovering the one before.
+    const over = dir > 0 ? this.pageEl : old;
+    over.style.zIndex = '1';
+    const under = dir > 0 ? old : this.pageEl;
+    under.style.zIndex = '0';
+    const offscreen = { transform: 'translateX(100%)' }, rest = { transform: 'none', opacity: 1 }, behind = { transform: 'translateX(-30%)', opacity: 0 };
+    this.pageEl.animate(dir > 0 ? [offscreen, rest] : [behind, rest], o);
+    old.animate(dir > 0 ? [rest, behind] : [rest, offscreen], { ...o, fill: 'forwards' }).onfinish = () => old.remove();
   }
 }

@@ -4,6 +4,7 @@ import { snap, type SongEditor } from '../music/songEditor';
 import type { EditNote } from '../music/userSongs';
 import { keyLayout, type KeyRect } from './layout';
 import { roundRect } from './canvas';
+import { MOTION_MS, easeOut } from './motion';
 
 /**
  * Piano roll drawn upright: pitch across, lined up with the on-screen
@@ -96,16 +97,35 @@ export class PianoRoll {
     this.invalidate();
   }
 
-  /** Scroll so the beat is inside the middle 80 % of the view. */
-  ensureVisible(beat: number): void {
+  /**
+   * Scroll so the beat is inside the middle 80 % of the view: it scrolls there
+   * smoothly (animate false: at once, e.g. when the song opens).
+   */
+  ensureVisible(beat: number, animate = true): void {
     const H = this.el.clientHeight;
     if (!H) return;
-    const y = this.yOf(beat);
-    if (y < H * 0.1) this.scroll = beat - (H * 0.6) / this.ppb;
-    else if (y > H * 0.9) this.scroll = beat - (H * 0.1) / this.ppb;
-    this.scroll = Math.max(-0.5, this.scroll);
-    this.invalidate();
+    const base = this.scrollAnim?.to ?? this.scroll; // where it is going, if it is moving
+    const y = H - (beat - base) * this.ppb;
+    let to = base;
+    if (y < H * 0.1) to = beat - (H * 0.6) / this.ppb;
+    else if (y > H * 0.9) to = beat - (H * 0.1) / this.ppb;
+    to = Math.max(-0.5, to);
+    if (to === base) return;
+    if (!animate) { this.scrollAnim = null; this.scroll = to; this.invalidate(); return; }
+    this.scrollAnim = { from: this.scroll, to, t0: performance.now() };
+    const step = (now: number) => {
+      const a = this.scrollAnim;
+      if (!a) return; // a finger or the wheel took over
+      const t = (now - a.t0) / MOTION_MS;
+      this.scroll = a.from + (a.to - a.from) * easeOut(t);
+      if (t >= 1) this.scrollAnim = null;
+      else requestAnimationFrame(step);
+      this.invalidate();
+    };
+    requestAnimationFrame(step);
   }
+  /** A scroll on its way (see ensureVisible); null when still or moved by hand. */
+  private scrollAnim: { from: number; to: number; t0: number } | null = null;
 
   invalidate(): void {
     if (!this.raf) this.raf = requestAnimationFrame(() => { this.raf = 0; this.draw(); });
@@ -154,6 +174,7 @@ export class PianoRoll {
   // ---- input ----
   private down(e: PointerLike): void {
     e.preventDefault();
+    this.scrollAnim = null; // the finger moves it now
     this.el.focus({ preventScroll: true });
     const p = this.local(e);
     this.pointers.set(e.pointerId, p);
@@ -303,6 +324,7 @@ export class PianoRoll {
 
   private wheel(e: WheelEvent): void {
     e.preventDefault();
+    this.scrollAnim = null;
     if (e.ctrlKey) {
       const y = this.local(e).y, beat = this.beatAt(y);
       this.ppb = Math.max(MIN_PPB, Math.min(MAX_PPB, this.ppb * Math.exp(-e.deltaY / 200)));

@@ -1,8 +1,8 @@
 /**
  * Motion: everything in the UI that appears, disappears, moves or resizes is
  * animated rather than jumping. The CSS uses the same duration and easing
- * (--motion, --ease in style.css). With the system's Reduce Motion setting on,
- * changes are instant.
+ * (--motion, --ease in style.css). Standing rule: every UI movement is
+ * animated, so there is no instant path (also not with the system's Reduce Motion).
  */
 
 /** Duration of a UI move (ms). */
@@ -13,10 +13,6 @@ export const EASE = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
 /** Ease-out cubic, close to EASE, for moves driven from animation frames. */
 export function easeOut(t: number): number {
   return 1 - (1 - Math.min(1, Math.max(0, t))) ** 3;
-}
-
-export function reducedMotion(): boolean {
-  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
 type Axis = 'height' | 'width';
@@ -53,7 +49,7 @@ export function setShown(el: HTMLElement, show: boolean, axis: Axis = 'height'):
   if (run ? run.show === show : el.hidden === !show) return;
   const from = run ? sizeNow(el, axis) : show ? zero(axis) : null;
   if (run) finishRun(el, run, true);
-  if (reducedMotion() || typeof el.animate !== 'function') { el.hidden = !show; return; }
+  if (typeof el.animate !== 'function') { el.hidden = !show; return; }
   el.hidden = false;
   const full = sizeNow(el, axis);
   if (!el.offsetParent && getComputedStyle(el).position !== 'fixed') { el.hidden = !show; return; } // not drawn (its view is hidden)
@@ -82,7 +78,7 @@ function finishRun(el: HTMLElement, r: Run, cancelled: boolean): void {
 export function morphSize(el: HTMLElement, axis: Axis, change: () => void): void {
   const before = el.getBoundingClientRect()[axis];
   change();
-  if (reducedMotion() || typeof el.animate !== 'function') return;
+  if (typeof el.animate !== 'function') return;
   const after = el.getBoundingClientRect()[axis];
   if (Math.abs(after - before) < 0.5) return;
   const k = (v: number): Keyframe => ({ [axis]: `${v}px`, flexBasis: `${v}px`, overflow: 'hidden' });
@@ -91,6 +87,6 @@ export function morphSize(el: HTMLElement, axis: Axis, change: () => void): void
 
 /** Fade an element in (e.g. a view whose content was just replaced). */
 export function fadeIn(el: HTMLElement): void {
-  if (reducedMotion() || typeof el.animate !== 'function') return;
+  if (typeof el.animate !== 'function') return;
   el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: MOTION_MS, easing: EASE });
 }

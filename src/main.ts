@@ -25,7 +25,7 @@ import { SOUNDS, DEFAULT_SOUND, builtInSound, VELOCITY_REF, type SoundDef } from
 import { Player } from './audio/player';
 import { KeyMotion } from './ui/keyMotion';
 import { SongLibraryView, type LibraryEntry } from './ui/songLibrary';
-import { setShown, morphSize, fadeIn, easeOut, reducedMotion, MOTION_MS } from './ui/motion';
+import { setShown, morphSize, fadeIn, easeOut, MOTION_MS } from './ui/motion';
 import { loadInstruments, saveInstruments, newInstrumentId, cloneSound } from './audio/instruments';
 import { InstrumentPanel } from './ui/instrumentPanel';
 import { loadPianoSamples } from './audio/pianoSamples';
@@ -352,7 +352,7 @@ let jump: { beats: number; t0: number } | null = null;
 const JUMP_MS = 2 * MOTION_MS;
 /** The notes were at `from` (beats) and the conductor has just jumped: scroll there. */
 function scrollFrom(from: number): void {
-  if (reducedMotion() || from === conductor.beat) return;
+  if (from === conductor.beat) return;
   jump = { beats: from - conductor.beat, t0: performance.now() };
   kick();
 }
@@ -388,7 +388,7 @@ function loadSong(s: Song): void {
   stopPlayback();
   const wasFree = isFree();
   song = s;
-  document.body.classList.toggle('free', isFree());
+  morphSize(songSheet, 'height', () => document.body.classList.toggle('free', isFree())); // the Song sheet gains or loses its Hands row
   if (!isFree()) rising.clear();
   const hands = handsOf(settings.hands);
   session = new PracticeSession(buildSteps(s.events, hands), { ignoreOctave: settings.ignoreOctave });
@@ -548,6 +548,13 @@ function onSongDone(): void {
   if (mode === 'calibrate') void setMode('idle');
 }
 
+/** What the app is doing, over the notes; '' hides it (the text stays while it fades out). */
+function showMode(text: string): void {
+  const el = $('mode');
+  if (text) el.textContent = text;
+  el.hidden = !text;
+}
+
 function render(): void {
   const step = session.current;
   const targets = new Map<number, Hand>();
@@ -565,7 +572,7 @@ function render(): void {
   $('mistakes').textContent = `Mistakes: ${session.mistakes}`;
   $('missed').hidden = conductor.stats.missed === 0;
   $('missed').textContent = `Missed: ${conductor.stats.missed}`;
-  $('mode').textContent = mode === 'listen' ? 'Listening' : mode === 'calibrate' ? 'Calibrating: play the shown notes' : '';
+  showMode(mode === 'listen' ? 'Listening' : mode === 'calibrate' ? 'Calibrating: play the shown notes' : '');
   // Calibration tunes the built-in listener's templates: nothing to tune for the neural one.
   $('calib').textContent = calibrated && !useNeural() ? 'Tuned to your piano' : '';
   $('resetCal').hidden = !calibrated || useNeural();
@@ -691,7 +698,7 @@ async function ensureNeural(): Promise<boolean> {
   const mb = (b: number) => Math.round(b / 1e6);
   try {
     await neural.load((loaded, total) => {
-      $('mode').textContent = `Loading neural listener ${mb(Math.min(loaded, total))} / ${mb(total)} MB`;
+      showMode(`Loading neural listener ${mb(Math.min(loaded, total))} / ${mb(total)} MB`);
     });
     showError(null);
     return true;
