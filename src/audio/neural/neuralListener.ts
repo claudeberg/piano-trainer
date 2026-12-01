@@ -1,5 +1,6 @@
 import type { NoteEvent } from '../../../vendor/piano-listener/src/realtime';
 import { MODEL_BASE } from './model';
+import { StreamClock } from '../streamClock';
 
 /** main -> worker */
 export type NeuralIn =
@@ -14,10 +15,9 @@ export type NeuralOut =
   | { type: 'ready' }
   /**
    * Note starts and ends; event times are latency-compensated stream times (s).
-   * received: seconds of audio sent to the stream so far ("now" on that clock);
-   * processed: seconds the model has analysed (received - processed = backlog).
+   * processed: seconds the model has analysed (NeuralListener.clock.sent - processed = backlog).
    */
-  | { type: 'events'; events: NoteEvent[]; received: number; processed: number }
+  | { type: 'events'; events: NoteEvent[]; processed: number }
   | { type: 'error'; message: string };
 
 export type { NoteEvent };
@@ -37,9 +37,12 @@ export class NeuralListener {
   private progress: ((loaded: number, total: number) => void) | null = null;
   private running = false;
   private loaded = false;
+  private sampleRate = 48000;
+  /** The current stream's clock: event times (s) to page time (ms). */
+  readonly clock = new StreamClock();
 
   constructor(
-    private readonly onEvents: (events: NoteEvent[], received: number, processed: number) => void,
+    private readonly onEvents: (events: NoteEvent[], processed: number) => void,
     private readonly onError: (message: string) => void,
   ) {}
 
@@ -56,7 +59,7 @@ export class NeuralListener {
         const m = e.data;
         if (m.type === 'progress') this.progress?.(m.loaded, m.total);
         else if (m.type === 'ready') { this.loaded = true; resolve(); }
-        else if (m.type === 'events') { if (this.running) this.onEvents(m.events, m.received, m.processed); }
+        else if (m.type === 'events') { if (this.running) this.onEvents(m.events, m.processed); }
         else if (!this.loaded) { this.loading = null; reject(new Error(m.message)); }
         else this.onError(m.message);
       };
@@ -74,6 +77,8 @@ export class NeuralListener {
   start(sampleRate: number): void {
     if (!this.worker || !this.loaded) return;
     this.running = true;
+    this.sampleRate = sampleRate;
+    this.clock.reset();
     this.post({ type: 'start', sampleRate });
   }
 
@@ -81,6 +86,7 @@ export class NeuralListener {
 
   push(samples: Float32Array): void {
     if (!this.running) return;
+    this.clock.advance(samples.length / this.sampleRate);
     const copy = samples.slice(); // the caller may still use its buffer
     this.worker!.postMessage({ type: 'audio', samples: copy } satisfies NeuralIn, [copy.buffer]);
   }

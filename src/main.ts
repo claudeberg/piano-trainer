@@ -6,6 +6,7 @@ import {
   type UserSong,
 } from './music/userSongs';
 import { PracticeSession } from './practice';
+import { StreamClock } from './audio/streamClock';
 import { Keyboard } from './ui/keyboard';
 import { FallingNotes } from './ui/fallingNotes';
 import { RisingNotes } from './ui/risingNotes';
@@ -88,8 +89,8 @@ const useNeural = () => settings.listener === 'neural';
 /** Live transcription of the microphone while the editor records (a worker), and where its notes go. */
 let liveWorker: Worker | null = null;
 let liveSink: ((e: LiveEvent, ms: number) => void) | null = null;
-/** Seconds of 22050 Hz audio sent to the worker: maps its audio times back to performance.now(). */
-let liveSent = 0;
+/** Audio sent to the live worker (22050 Hz): maps its event times back to performance.now(). */
+const liveClock = new StreamClock();
 
 // ---- songs: built-in plus the user's own ----
 let userSongs = loadUserSongs();
@@ -549,7 +550,7 @@ function onChunk(chunk: Float32Array): void {
   if (neural.active) { neural.push(chunk); return; }
   const samples = resampler!.push(chunk);
   if (liveWorker) {
-    liveSent += samples.length / SAMPLE_RATE;
+    liveClock.advance(samples.length / SAMPLE_RATE);
     liveWorker.postMessage({ audio: samples });
   }
   if (!driver || !listener) return;
@@ -575,13 +576,12 @@ function judge(d: WaitDriver | CalibrationDriver, onsets: readonly NoteOnset[], 
 }
 
 /** Notes from the neural listener: to the recording, or judged in practice. */
-function onNeuralEvents(events: NoteEvent[], received: number, processed: number): void {
-  if (received - processed > 1) showError('This device is too slow to follow the piano live: notes may arrive late.');
+function onNeuralEvents(events: NoteEvent[], processed: number): void {
+  const clock = neural.clock;
+  if (clock.sent - processed > 1) showError('This device is too slow to follow the piano live: notes may arrive late.');
   if (liveSink) {
-    // An event at stream time t happened (received - t) s before now.
-    const now = performance.now();
     for (const e of events) {
-      const ms = now - (received - e.time) * 1000;
+      const ms = clock.msAt(e.time);
       liveSink(e.type === 'on' ? { type: 'on', midi: e.pitch, t: e.time, velocity: NEURAL_VELOCITY } : { type: 'off', midi: e.pitch, t: e.time }, ms);
     }
     return;
@@ -590,7 +590,7 @@ function onNeuralEvents(events: NoteEvent[], received: number, processed: number
   // The iPad hears its own speaker: ignore detections while the screen keyboard sounds.
   if (engine.current?.isSounding()) return;
   const onsets = events.filter((e) => e.type === 'on').map((e) => ({ midi: e.pitch, t: e.time, gain: 1 }));
-  if (onsets.length) judge(driver, onsets, received);
+  if (onsets.length) judge(driver, onsets, clock.sent);
 }
 
 /** Load the neural model (download on first use), showing progress; false if it failed. */
@@ -695,15 +695,13 @@ async function startListening(onEvent: (e: LiveEvent, ms: number) => void): Prom
   liveWorker?.terminate();
   const w = new Worker(new URL('./audio/liveWorker.ts', import.meta.url), { type: 'module' });
   liveWorker = w;
-  liveSent = 0;
+  liveClock.reset();
   liveSink = onEvent;
   w.postMessage({ templates: calibrated ? dict.rows() : null });
   w.onmessage = (e: MessageEvent<{ events: LiveEvent[]; time: number }>) => {
-    // An event at audio time t happened (liveSent - t) s before the audio sent so far, i.e. before now.
-    const now = performance.now();
-    for (const ev of e.data.events) liveSink?.(ev, now - (liveSent - ev.t) * 1000);
+    for (const ev of e.data.events) liveSink?.(ev, liveClock.msAt(ev.t));
     // The worker keeps up if it has processed (almost) everything sent.
-    if (liveSent - e.data.time > 1) showError('This device is too slow to follow the piano live: notes may arrive late.');
+    if (liveClock.sent - e.data.time > 1) showError('This device is too slow to follow the piano live: notes may arrive late.');
   };
   return true;
 }
