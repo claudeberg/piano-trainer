@@ -33,6 +33,11 @@ slides off again). This holds always, also with the system's Reduce Motion
 setting (`src/ui/motion.ts`, `src/ui/keyMotion.ts`, and the motion section of
 `src/style.css`).
 
+Sound starts with the first tap anywhere (when the finger lifts: iPhone and
+iPad allow sound only from a finished tap, a click or a key, not from a finger
+going down), and after coming back to the page it is woken by the next tap
+(`src/audio/engine.ts`). Before the first tap the browser allows no sound.
+
 - **Free play** (first in the song list, and the default): no song, just
   play. Each note rises up from its key while held and floats away, its
   length the time it was held: blue from the screen keys, green from the
