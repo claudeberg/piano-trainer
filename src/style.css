@@ -85,24 +85,29 @@ button.danger { color: #ff8a8d; }
 .field select { flex: none; }
 .num { min-width: 3ch; font-variant-numeric: tabular-nums; }
 .edtools {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  align-items: center;
+  position: relative;
+  display: grid;
   padding: 6px 12px;
   border-top: 1px solid #2a2f3b;
   background: var(--panel);
 }
-/* The two groups lay out as part of the toolbar row; only one shows. */
-.edgroup { display: contents; }
-.edgroup[hidden] { display: none; }
+/* The note-entry row and the selection bar share one place: the toolbar is as
+   tall as the taller of the two at this width, so swapping them never moves the
+   notes below. The one not in use is invisible, not removed. Undo and redo sit
+   at the start of the first row; each group leaves room for them there. */
+.edgroup { grid-area: 1 / 1; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; align-content: flex-start; }
+.edgroup::before { content: ''; flex: none; width: calc(2 * 44px); height: 44px; } /* undo + redo, and the gap between */
+.edgroup[hidden] { display: flex; visibility: hidden; pointer-events: none; }
+#edUndo, #edRedo { position: absolute; top: 6px; width: 44px; z-index: 1; }
+#edUndo { left: 12px; }
+#edRedo { left: calc(12px + 44px + 4px); }
 .selbar .group { display: inline-flex; gap: 4px; }
 /* Fixed height: changing text must not move the roll below it. */
 .edinfo {
   margin: 0; padding: 2px 12px 4px; background: var(--panel); color: var(--muted); font-size: 14px;
   height: calc(1.4em + 6px); line-height: 1.4em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
-#edUndo, #edRedo { min-width: 44px; font-size: 20px; line-height: 1; justify-content: center; }
+#edUndo, #edRedo { min-width: 44px; padding: 0; font-size: 20px; line-height: 1; justify-content: center; }
 .edtools input[type='range'] { width: 110px; }
 /* The keyboard is only an input device while editing: give the roll the room. */
 .roll { display: block; width: 100%; height: 100%; touch-action: none; outline: none; }

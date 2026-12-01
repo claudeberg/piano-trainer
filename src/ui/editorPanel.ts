@@ -1,4 +1,3 @@
-import { morphSize } from './motion';
 import type { KeyRect } from './layout';
 import { SongEditor, snap } from '../music/songEditor';
 import { exportMidi, importMidi, toTimed, LOWEST, HIGHEST, CHORD_S, type UserSong } from '../music/userSongs';
@@ -551,11 +550,9 @@ export class EditorPanel {
     // Notes the player selected: the selection bar replaces the input row (not for the note step input just selected).
     const chosen = sel.length > 0 && [...ed.selected].join() !== this.stepSel;
     $('edSelCount').innerHTML = `${sel.length}<span class="wide"> selected</span>`; // "64 ✕" on a phone
-    // The toolbar's height changes with the buttons swapped in: it grows or shrinks to it.
-    if ($('edSelBar').hidden === chosen) morphSize($('edSelBar').parentElement!, 'height', () => {
-      $('edSelBar').hidden = !chosen;
-      $('edInputBar').hidden = chosen;
-    });
+    // Both share one place in the toolbar (style.css): swapping them does not change its height.
+    $('edSelBar').hidden = !chosen;
+    $('edInputBar').hidden = chosen;
     // • : changes not saved yet (Save / Save as in the song sheet, ⌘S).
     const unsaved = this.host.unsaved();
     $('edTitleShow').textContent = `${unsaved ? '• ' : ''}${ed.song.title}`;

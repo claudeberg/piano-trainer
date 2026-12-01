@@ -344,7 +344,9 @@ export class PianoRoll {
     this.el.width = Math.round(this.el.clientWidth * dpr);
     this.el.height = Math.round(this.el.clientHeight * dpr);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    this.invalidate();
+    // Resizing clears the canvas: draw now, not next frame, or it shows black meanwhile.
+    if (this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; }
+    this.draw();
   }
 
   private draw(): void {
