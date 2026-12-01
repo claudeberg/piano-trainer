@@ -147,10 +147,13 @@
         <label class="sheet-row"><span>Tempo (BPM)</span><input id="edBpm" type="number" min="20" max="300" step="1" inputmode="numeric" /></label>
         <label class="sheet-row"><span>Beats per bar</span><input id="edBeats" type="number" min="1" max="12" step="1" inputmode="numeric" /></label>
         <label class="sheet-row"><span>Snap</span><select id="edGrid"></select></label>
-        <h3>Songs</h3>
+        <h3>Song file</h3>
+        <!-- Edits are staged (they survive a reload); your songs are written only by Save / Save as. -->
         <div class="sheet-actions">
+          <button id="edSave" type="button" class="primary" title="Save the changes (⌘S); a song not saved yet asks for a name">Save</button>
+          <button id="edSaveAs" type="button" title="Save as a new song under a name you choose">Save as…</button>
+          <button id="edRevert" type="button" title="Throw away the changes since the last save">Discard changes</button>
           <button id="edNew" type="button" title="A new, empty song">＋ New</button>
-          <button id="edSongDup" type="button" title="A copy of this song">⧉ Duplicate</button>
           <button id="edImport" type="button">Import MIDI</button>
           <input id="edFile" type="file" accept=".mid,.midi,audio/midi,audio/x-midi" hidden />
           <button id="edExport" type="button">Export MIDI</button>

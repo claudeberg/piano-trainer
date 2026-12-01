@@ -14,6 +14,15 @@ type SessionType = 'auto' | 'playback' | 'play-and-record';
 const SESSION_REFUSED = /AudioSession/i;
 /** Wait before the one retry: the spec applies a new session type "in parallel", not at once. */
 const RETRY_MS = 300;
+/** After resume(): a context still not running this long after is rebuilt on the next touch. */
+const RESUME_CHECK_MS = 500;
+/**
+ * Frozen clock: Safari can report a context "running" whose clock no longer moves (after the
+ * page was in the background). Checked on each touch: over at least STALL_MIN_MS of wall time
+ * since the context last changed state, its clock must have moved at least STALL_RATIO as far.
+ */
+const STALL_MIN_MS = 1000;
+const STALL_RATIO = 0.5;
 
 /**
  * All audio for the visit: the synth and the microphone, handled the way
@@ -48,10 +57,17 @@ export class AudioEngine {
   private micCtx: AudioContext | null = null;
   /** Session is play-and-record (the microphone has been used this visit). */
   private capture = false;
-  /** resume() failed: the next use builds a fresh context. */
+  /** resume() failed, the context stayed stopped, or its clock froze: the next use builds a fresh context. */
   private broken = false;
+  /** The sound context's clock (s) and the wall time (ms) when it was last known to be good. */
+  private clock = { t: 0, at: 0 };
 
-  constructor(private sound: SoundDef, private readonly onChunk: (samples: Float32Array) => void) {
+  constructor(
+    private sound: SoundDef,
+    private readonly onChunk: (samples: Float32Array) => void,
+    /** The microphone stopped by itself (iOS ended it): the next listen starts it again. */
+    private readonly onMicEnded: () => void = () => {},
+  ) {
     // Start audio on the first touch anywhere (Safari starts audio only in a
     // gesture), not on the first note: starting takes a moment on iOS.
     document.addEventListener('pointerdown', () => { this.get(); }, { capture: true });
@@ -64,6 +80,7 @@ export class AudioEngine {
 
   /** The context and synth, made if needed; call from a user gesture the first time. */
   get(): { ctx: AudioContext; synth: Synth } {
+    if (this.ctx && this.frozen(this.ctx)) this.broken = true;
     if (this.ctx && (this.broken || this.ctx.state === 'closed')) {
       void this.ctx.close().catch(() => { /* already closed */ });
       this.ctx = null;
@@ -72,7 +89,11 @@ export class AudioEngine {
     this.broken = false;
     if (!this.ctx) {
       this.setSession(this.capture ? 'play-and-record' : 'playback'); // before the context starts
-      this.ctx = new AudioContext({ latencyHint: 'interactive' });
+      const ctx = new AudioContext({ latencyHint: 'interactive' });
+      this.ctx = ctx;
+      // Any state change (suspended by the browser, resumed) restarts the frozen-clock check.
+      ctx.addEventListener('statechange', () => { if (this.ctx === ctx) this.markClock(ctx); });
+      this.markClock(ctx);
       this.synth = new Synth(this.ctx);
       this.synth.setSound(this.sound);
     }
@@ -106,7 +127,7 @@ export class AudioEngine {
         return this.startMic(true);
       }
     }
-    this.mic ??= new MicCapture(ctx, this.onChunk);
+    this.mic ??= new MicCapture(ctx, this.onChunk, this.onMicEnded);
     try {
       await this.mic.start();
     } catch (e) {
@@ -131,7 +152,23 @@ export class AudioEngine {
 
   private resume(c: AudioContext): void {
     if (c.state === 'running') return;
-    c.resume().catch(() => { if (this.ctx === c) this.broken = true; });
+    const failed = () => { if (this.ctx === c) this.broken = true; };
+    c.resume()
+      // iOS can resolve resume() and leave the context suspended or "interrupted".
+      .then(() => setTimeout(() => { if (c.state !== 'running') failed(); }, RESUME_CHECK_MS))
+      .catch(failed);
+  }
+
+  private markClock(c: AudioContext): void { this.clock = { t: c.currentTime, at: performance.now() }; }
+
+  /** Running, but its clock has not moved with the wall clock (see STALL_*); a good clock is re-marked. */
+  private frozen(c: AudioContext): boolean {
+    if (c.state !== 'running') return false;
+    const wallS = (performance.now() - this.clock.at) / 1000;
+    if (wallS * 1000 < STALL_MIN_MS) return false;
+    if (c.currentTime - this.clock.t < wallS * STALL_RATIO) return true;
+    this.markClock(c);
+    return false;
   }
 
   private setSession(type: Exclude<SessionType, 'auto'>): void {

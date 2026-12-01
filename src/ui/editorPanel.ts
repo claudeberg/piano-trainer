@@ -30,8 +30,12 @@ const SAVE_DELAY_MS = 300;
 
 export interface EditorHost {
   synth(): Synth;
-  /** Persist the song (it is already in the host's list). */
+  /** Stage the edited song (the draft; it survives a reload). The song list is written only by saveSong. */
   save(song: UserSong): void;
+  /** Save (⌘S): write the draft to the song list (a song not saved yet asks for a name). */
+  saveSong(): void;
+  /** The draft has changes that are not saved. */
+  unsaved(): boolean;
   /** A new song from an imported file; the host adds it and calls open(). */
   imported(song: UserSong): void;
   deleted(song: UserSong): void;
@@ -162,7 +166,7 @@ export class EditorPanel {
     vel.addEventListener('change', () => this.editor?.setVelocity(+vel.value)); // on release: one undo step
 
     const title = $<HTMLInputElement>('edTitle');
-    title.addEventListener('input', () => { $('edTitleShow').textContent = title.value.trim() || 'Untitled'; });
+    title.addEventListener('input', () => { $('edTitleShow').textContent = `${this.host.unsaved() ? '• ' : ''}${title.value.trim() || 'Untitled'}`; });
     title.addEventListener('change', () => {
       if (!this.editor) return;
       this.ed.song.title = title.value.trim() || 'Untitled';
@@ -200,6 +204,23 @@ export class EditorPanel {
   get active(): boolean { return this.editor !== null; }
   /** The song open in the editor. */
   get current(): UserSong | null { return this.editor?.song ?? null; }
+  /** The green line (beats). */
+  get cursor(): number { return this.editor?.cursor ?? 0; }
+  /** Put the green line back (restoring the view after a reload). */
+  restoreCursor(beat: number): void {
+    if (!this.editor) return;
+    this.ed.setCursor(beat);
+    this.roll?.ensureVisible(beat);
+  }
+  /** The song changed outside the editor (saved under a new name, changes discarded): show it. */
+  songChanged(): void {
+    if (!this.editor) return;
+    $<HTMLInputElement>('edTitle').value = this.ed.song.title;
+    this.refresh();
+  }
+  /** The song sheet is open. */
+  get sheetOpen(): boolean { return !$('edSheet').hidden; }
+  openSongSheet(): void { if (this.editor) this.songSheet(true); }
   /** A take is in progress (its source is fixed until it stops). */
   get recording(): boolean { return this.rec !== null; }
   private get ed(): SongEditor { return this.editor!; }
@@ -474,6 +495,8 @@ export class EditorPanel {
     // buttons) keep only plain keys they use; shortcuts with ⌘/ctrl still work,
     // so ⌘Z is not lost after touching a control.
     const t = e.target as HTMLElement;
+    // ⌘S saves from anywhere, a text field included (leaving it commits what was typed).
+    if (mod && k === 's') { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur?.(); this.flushSave(); this.host.saveSong(); return; }
     if (t.matches?.("input[type='text'], input[type='number'], textarea")) return;
     if (t.matches?.('select, input') && !mod && k !== 'escape') return;
     const run = (f: () => void) => { e.preventDefault(); f(); };
@@ -526,7 +549,12 @@ export class EditorPanel {
     $('edSelBar').hidden = !chosen;
     $('edInputBar').hidden = chosen;
     $('edSelCount').innerHTML = `${sel.length}<span class="wide"> selected</span>`; // "64 ✕" on a phone
-    $('edTitleShow').textContent = ed.song.title;
+    // • : changes not saved yet (Save / Save as in the song sheet, ⌘S).
+    const unsaved = this.host.unsaved();
+    $('edTitleShow').textContent = `${unsaved ? '• ' : ''}${ed.song.title}`;
+    $('edSongBtn').title = unsaved ? 'Song: changes not saved' : 'Song';
+    $<HTMLButtonElement>('edSave').disabled = !unsaved;
+    $<HTMLButtonElement>('edRevert').disabled = !unsaved;
     $('edMulti').setAttribute('aria-pressed', String(this.multi));
     const label = (id: string, icon: string, text: string) => {
       $(id).querySelector('.ic')!.textContent = icon;

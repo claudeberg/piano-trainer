@@ -27,13 +27,20 @@ export class MicCapture {
   private sink: GainNode | null = null;
   private static loaded = new WeakSet<AudioContext>();
 
-  constructor(private readonly ctx: AudioContext, private readonly onChunk: (samples: Float32Array) => void) {}
+  constructor(
+    private readonly ctx: AudioContext,
+    private readonly onChunk: (samples: Float32Array) => void,
+    /** iOS stopped the microphone (another app took it, an interruption): capture has stopped. */
+    private readonly onEnded: () => void = () => {},
+  ) {}
 
-  get running(): boolean { return this.stream !== null; }
+  /** Capturing: a live microphone track (iOS can end it without stop() being called). */
+  get running(): boolean { return this.stream?.getAudioTracks().some((t) => t.readyState === 'live') ?? false; }
 
   /** Must be called from a user gesture on iOS. Throws if permission is denied. */
   async start(): Promise<void> {
-    if (this.stream) return;
+    if (this.running) return;
+    if (this.stream) this.stop(); // an ended track: start afresh
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('Microphone needs HTTPS and a browser with getUserMedia.');
     if (!MicCapture.loaded.has(this.ctx)) {
       const url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }));
@@ -45,6 +52,12 @@ export class MicCapture {
     // tones and pumps the level: turn it off.
     this.stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+    });
+    const stream = this.stream;
+    for (const t of stream.getAudioTracks()) t.addEventListener('ended', () => {
+      if (this.stream !== stream) return; // stopped by us
+      this.stop();
+      this.onEnded();
     });
     this.source = this.ctx.createMediaStreamSource(this.stream);
     this.node = new AudioWorkletNode(this.ctx, 'capture', { numberOfInputs: 1, numberOfOutputs: 1 });

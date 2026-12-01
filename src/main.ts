@@ -9,6 +9,8 @@ import {
 import { PracticeSession } from './practice';
 import { StreamClock } from './audio/streamClock';
 import { RecordSourceMenu } from './ui/recordMenu';
+import { loadView, saveView, type ViewState, type OpenSheet } from './viewState';
+import { loadDraft, saveDraft, isDirty, type Draft } from './music/draft';
 import { micDeniedHelpHere } from './ui/micHelp';
 import { Keyboard } from './ui/keyboard';
 import { FallingNotes } from './ui/fallingNotes';
@@ -70,7 +72,13 @@ const isOwnSound = (id: string) => instruments.some((x) => x.id === id);
 if (!soundOf(settings.sound)) settings.sound = DEFAULT_SOUND; // a deleted or damaged instrument
 
 // ---- audio: one context for the visit, see audio/engine.ts ----
-const engine = new AudioEngine(soundOf(settings.sound)!, (chunk) => onChunk(chunk));
+const engine = new AudioEngine(soundOf(settings.sound)!, (chunk) => onChunk(chunk), () => {
+  // iOS stopped the microphone (another app took it, an interruption): stop what used it, say so.
+  if (mode !== 'idle') void setMode('idle');
+  if (editor.recording) editor.stopRecording();
+  editor.stopListen();
+  showError('The microphone stopped (another app may be using it). Tap Listen or Record to start it again.');
+});
 const audio = () => engine.get();
 
 // Start loading the recorded piano now, so it is ready by the first key press.
@@ -760,7 +768,7 @@ function endFreeListening(): void {
 // ---- recording: live in the editor, from the screen keys and the piano ----
 /** Record: a new song opens in the editor and records what is played, on screen or on the piano (Screen | Piano). */
 function record(): void {
-  editSong(newSongFrom([], RECORDING_BPM), true);
+  if (!openDocument(blankSong(RECORDING_BPM, `Recording ${new Date().toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}`), null, false)) return;
   editor.startRecording();
 }
 
@@ -795,38 +803,34 @@ function stopListening(): void {
   releaseMicIfUnused();
 }
 
-/** A new song titled with the date and time, added to the user's songs. */
-function newSongFrom(notes: UserSong['notes'], bpm: number, title = `Recording ${new Date().toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}`): UserSong {
-  const u: UserSong = {
-    id: newSongId(),
-    title,
-    bpm,
-    beatsPerBar: 4,
-    notes,
-  };
-  userSongs.push(u);
-  persistSongs();
-  return u;
+/** A new, empty song (not saved: it becomes the editor's draft). */
+function blankSong(bpm: number, title: string): UserSong {
+  return { id: newSongId(), title, bpm, beatsPerBar: 4, notes: [] };
 }
 
 
 // ---- song editor ----
 const editor = new EditorPanel({
   synth: () => audio().synth,
-  save: () => persistSongs(),
-  imported: (u) => { userSongs.push(u); persistSongs(); editSong(u); },
-  deleted: (u) => {
-    userSongs = userSongs.filter((x) => x.id !== u.id);
-    persistSongs();
-    // Stay in the editor: the newest of your songs, or a new one.
+  save: () => stage(),
+  saveSong: () => saveDoc(),
+  unsaved: () => draft !== null && isDirty(draft),
+  imported: (u) => { openDocument(u, null, false); },
+  deleted: () => {
+    // Delete the saved song (a song not saved yet is just thrown away), and stay in the editor.
+    const base = draft?.base;
+    if (base) { userSongs = userSongs.filter((x) => x.id !== base); persistSongs(); }
+    draft = null;
     const next = userSongs.at(-1);
-    if (next) editSong(next);
-    else editSong(newSongFrom([], DEFAULT_BPM, 'New song'), true);
+    if (next) openDocument(next, next.id, true);
+    else openDocument(blankSong(DEFAULT_BPM, 'New song'), null, false);
   },
-  closed: (u) => {
+  closed: () => {
     document.body.classList.remove('editing');
-    const previous = leaveSong(u);
-    selectSong(previous !== null ? (findSong(previous) ? previous : FREE_PLAY.id) : u.id);
+    // Practice the saved song (or the song before); unsaved changes stay staged for the next Open editor.
+    const d = draft;
+    if (d && !isDirty(d)) { draft = null; stage(); }
+    selectSong(d?.base && findSong(d.base) ? d.base : d && findSong(d.from) ? d.from : FREE_PLAY.id);
   },
   showSong: showEditorKeys,
   moveKeys: (n) => moveEditorKeys((whites, w) => clampWindow(whites, { start: w.start + n, count: w.count })),
@@ -848,59 +852,92 @@ function openEditor(u: UserSong): void {
   editor.open(u, $('stage'));
 }
 
-// ---- which song the editor has open ----
-// Songs the app makes for the editor (a copy of a built-in song, a new song, a take) are removed
-// again if they are left exactly as made, so opening and looking leaves nothing behind.
-/** The song the app made, as it was made, and the song practised before it. */
-let provisional: { id: string; made: string; previous: string } | null = null;
-const songState = (u: UserSong) => JSON.stringify([u.title, u.bpm, u.beatsPerBar, u.notes]);
-
-/** Leave the editor's song: a song the app made and nobody changed is removed. Returns the song before it if it was. */
-function leaveSong(u: UserSong): string | null {
-  const p = provisional;
-  provisional = null;
-  if (p?.id !== u.id || songState(u) !== p.made) return null;
-  userSongs = userSongs.filter((x) => x.id !== u.id);
-  persistSongs();
-  return p.previous;
+// ---- the editor's document (music/draft.ts): edits are staged; Save / Save as write the song ----
+let draft: Draft | null = loadDraft();
+/** Stage the draft (or clear it). */
+function stage(): void {
+  if (!saveDraft(draft)) showError('Could not keep your changes on this device (storage full, or private browsing).');
 }
 
-/** Open a song in the editor (made: the app just made it). The song open before is left first. */
-function editSong(u: UserSong, made = false): void {
-  const cur = editor.current;
-  let previous = song.id;
-  if (cur && cur !== u) {
-    editor.flushSave();
-    previous = leaveSong(cur) ?? previous;
-  }
-  if (made) provisional = { id: u.id, made: songState(u), previous };
-  openEditor(u);
+/** Before unsaved changes are thrown away: ask. True: go ahead. */
+function mayDiscard(): boolean {
+  return !draft || !isDirty(draft) || confirm(`Discard the changes to "${draft.song.title}" that are not saved?`);
+}
+
+/**
+ * Open a song in the editor as the document. base: the saved song it saves to (null: not saved
+ * yet); opened: its content counts as saved (an opened song, a built-in one), not as new work
+ * (a recording, an import). False if the player kept the unsaved changes instead.
+ */
+function openDocument(doc: UserSong, base: string | null, opened: boolean): boolean {
+  if (editor.active) editor.flushSave();
+  if (draft && draft.song !== doc && !mayDiscard()) return false;
+  const from = draft && editor.active ? draft.from : song.id;
+  draft = { song: structuredClone(doc), base, saved: opened ? structuredClone(doc) : null, from };
+  stage();
+  openEditor(draft.song);
   fillEditorSongList();
+  return true;
 }
 
-/** Edit a song from the library: your own opens, a built-in one opens as a copy. */
+/** Edit a song from the library: your own songs open; a built-in one opens as a copy, saved when you save it. */
 function editFromLibrary(id: string): void {
+  if (draft && editor.active && (draft.base === id || draft.song.id === id)) return; // already open
   const own = userSongs.find((x) => x.id === id);
-  if (own) { editSong(own); return; }
+  if (own) { openDocument(own, own.id, true); return; }
   const s = findSong(id);
-  if (!s || s.id === FREE_PLAY.id) return;
-  const u = copyOf(s);
-  userSongs.push(u);
-  persistSongs();
-  editSong(u, true);
+  if (s && s.id !== FREE_PLAY.id) openDocument(copyOf(s), null, true);
 }
 
-/** Open editor (practice): this song; in Free play the newest of your songs, or a new one. */
+/** Open editor (practice): unsaved work first; else this song (in Free play your newest song, or a new one). */
 function openEditorHere(): void {
   openSheet(null);
+  if (draft) { openEditor(draft.song); fillEditorSongList(); return; }
   if (!isFree()) { editFromLibrary(song.id); return; }
   const last = userSongs.at(-1);
-  if (last) editSong(last);
-  else editSong(newSongFrom([], DEFAULT_BPM, 'New song'), true);
+  if (last) openDocument(last, last.id, true);
+  else openDocument(blankSong(DEFAULT_BPM, 'New song'), null, false);
+}
+
+/** Save: write the draft over its song; a song not saved yet asks for a name. */
+function saveDoc(): void {
+  if (!draft) return;
+  editor.flushSave();
+  const i = draft.base ? userSongs.findIndex((u) => u.id === draft!.base) : -1;
+  if (i < 0) { saveDocAs(); return; }
+  userSongs[i] = structuredClone(draft.song);
+  persistSongs();
+  draft.saved = structuredClone(draft.song);
+  stage();
+  editor.songChanged();
+}
+
+/** Save as: a new song under a name the player gives. */
+function saveDocAs(): void {
+  if (!draft) return;
+  editor.flushSave();
+  const name = prompt('Save as', draft.base ? `${draft.song.title} (copy)` : draft.song.title)?.trim();
+  if (!name) return;
+  draft.song.id = newSongId();
+  draft.song.title = name;
+  userSongs.push(structuredClone(draft.song));
+  persistSongs();
+  draft.base = draft.song.id;
+  draft.saved = structuredClone(draft.song);
+  stage();
+  editor.songChanged();
+}
+
+/** Discard changes: back to the saved version (a song never saved: empty again). */
+function discardChanges(): void {
+  if (!draft || !isDirty(draft) || !confirm(`Discard the changes to "${draft.song.title}" since it was last saved?`)) return;
+  draft.song = draft.saved ? structuredClone(draft.saved) : { ...draft.song, notes: [] };
+  stage();
+  openEditor(draft.song);
 }
 
 function fillEditorSongList(): void {
-  $('edSongList').replaceChildren(...songLibrary(editor.current?.id ?? '', false, editFromLibrary));
+  $('edSongList').replaceChildren(...songLibrary(draft?.base ?? '', false, editFromLibrary));
 }
 
 function showError(msg: string | null): void {
@@ -1009,17 +1046,10 @@ handBtns.forEach((b) => b.addEventListener('click', () => {
 }));
 
 $('openEditor').addEventListener('click', openEditorHere);
-$('edNew').addEventListener('click', () => editSong(newSongFrom([], DEFAULT_BPM, 'New song'), true));
-$('edSongDup').addEventListener('click', () => {
-  const cur = editor.current;
-  if (!cur) return;
-  editor.flushSave();
-  // Exactly this song (velocities, hands, ids) under a new id.
-  const u: UserSong = { ...structuredClone(cur), id: newSongId(), title: `${cur.title} (copy)` };
-  userSongs.push(u);
-  persistSongs();
-  editSong(u);
-});
+$('edNew').addEventListener('click', () => openDocument(blankSong(DEFAULT_BPM, 'New song'), null, false));
+$('edSave').addEventListener('click', saveDoc);
+$('edSaveAs').addEventListener('click', saveDocAs);
+$('edRevert').addEventListener('click', discardChanges);
 octaveBox.addEventListener('change', () => {
   settings.ignoreOctave = octaveBox.checked;
   session.options.ignoreOctave = octaveBox.checked;
@@ -1096,3 +1126,37 @@ document.addEventListener('visibilitychange', () => {
 });
 
 selectSong(findSong(settings.songId) ? settings.songId : FREE_PLAY.id);
+
+// ---- where the player is, kept across reloads (viewState.ts) ----
+function currentView(): ViewState {
+  const open: OpenSheet = editor.active
+    ? (editor.sheetOpen ? 'edSong' : null)
+    : sheet === songSheet ? 'song' : sheet === settingsSheet ? 'settings' : sheet === builder.el ? 'builder' : null;
+  return { editing: editor.current?.id ?? null, cursor: editor.cursor, beat: isFree() ? 0 : conductor.beat, sheet: open };
+}
+const keepView = () => saveView(currentView());
+// A reload (or Safari evicting the tab) passes through these.
+window.addEventListener('pagehide', keepView);
+document.addEventListener('visibilitychange', () => { if (document.hidden) keepView(); });
+
+function restoreView(v: ViewState): void {
+  // The editor, on its draft (staged edits included).
+  if (v.editing && draft && draft.song.id === v.editing) {
+    openEditor(draft.song);
+    fillEditorSongList();
+    editor.restoreCursor(v.cursor);
+    if (v.sheet === 'edSong') editor.openSongSheet();
+    return;
+  }
+  if (!isFree() && v.beat > 0) {
+    conductor.scrubStart();
+    conductor.scrubTo(v.beat);
+    conductor.scrubEnd();
+    makeDriver();
+    render();
+  }
+  if (v.sheet === 'song') openSheet(songSheet);
+  else if (v.sheet === 'settings') openSheet(settingsSheet);
+  else if (v.sheet === 'builder') soundEditBtn.click();
+}
+restoreView(loadView());
