@@ -51,8 +51,9 @@ starts sound by itself.
   piano when **🎤 Listen** is on. The keys show C3–B4 unless **Keys** sets
   a range.
 - **Song** opens the library. Its start page has Free play, a search (titles,
-  composers, works) and the categories: **Songs**, **Pieces by level** (one page
-  per level), **Pieces by composer** (one page per composer) and **My songs**.
+  composers, works) and the categories: **Songs**, **Pieces by style**
+  (Classical, Ragtime, March), **Pieces by level** (one page per level, and
+  *Not graded*), **Pieces by composer** (one page per composer) and **My songs**.
   Each opens a page of its songs, with **‹** back to the page before; pages
   slide as in iOS navigation. Rows show the composer, work, level and playing time. The library
   opens on the page of the song being practised, and a dot marks the way to
@@ -61,14 +62,25 @@ starts sound by itself.
     Twinkle Twinkle, Frère Jacques, Ode to Joy, the Jingle Bells chorus,
     the opening of Für Elise) with simple left hands, at normal playing
     tempo (they have no published tempo: typical values, chosen).
-  - **Pieces**: 13 complete piano pieces, both hands as written, grouped by
-    G. Henle Verlag's level of difficulty (1–9; 1–3 is "easy"): Petzold's
-    Minuets in G major and G minor, Burgmüller Op. 100 nos. 1–2 (level 1);
-    Schumann's Album for the Young nos. 1, 2, 3, 5 and Bach's Prelude in C
-    (level 2); Schumann nos. 8 and 10, Clementi's Sonatina Op. 36 no. 1
-    (1st movement) and Für Elise (level 3). Tempo is the score's (the
-    typesetter's; Bach, Petzold, Clementi and Beethoven left no metronome
-    marks). Repeats are played where the score writes them out.
+  - **Pieces**: 25 complete piano pieces, both hands as written:
+    - *Classical*, by G. Henle Verlag's level of difficulty (1–9; 1–3 is
+      "easy"): Petzold's Minuets in G major and G minor, Burgmüller Op. 100
+      nos. 1–2 (level 1); Schumann's Album for the Young nos. 1, 2, 3, 5 and
+      Bach's Prelude in C (level 2); Schumann nos. 8 and 10, Clementi's
+      Sonatina Op. 36 no. 1 (1st movement) and Für Elise (level 3).
+    - *Ragtime*, Scott Joplin: The Entertainer and Maple Leaf Rag (level 4),
+      Sugar Cane, A Breeze from Alabama, Peacherine Rag, Search-Light Rag,
+      Pineapple Rag and Sun Flower Slow Drag (with Scott Hayden).
+    - *March*, John Philip Sousa: The Stars and Stripes Forever, The Liberty
+      Bell, The Washington Post and El Capitan.
+    Levels are Henle's only: pieces Henle has not graded are *Not graded*.
+    Tempo is the score's metronome mark as typeset (the typesetter's where
+    the composer gave none: Bach, Petzold, Clementi, Beethoven, Joplin and
+    Sousa left words, not numbers); the build checks the tempo played is one
+    the score sets. Repeats are played where the score writes them out.
+    Rock'n'roll and swing are not here: those songs are still under
+    copyright. Western (cowboy) songs are, but no score of them for piano
+    with both hands could be found to take the notes from.
   - **Left / Right / Both** choose the hands; **Speed** (Settings) slows a
     song down for practice.
 - **▶ Play** (in a song) plays the hands shown from the notes at the keys
@@ -307,11 +319,14 @@ python3 scripts/library/build.py
 ```
 
 The pieces come from the [Mutopia Project](https://www.mutopiaproject.org)
-(`scripts/library/pieces.json`: score paths at a pinned commit, Henle level
-and its source page, and one documented fix of a typo in a score). Each
-piece's typesetter, source edition and licence are in `library.json`: public
-domain, or CC BY-SA 2.5/3.0 (the Schumann pieces, typeset by Philippe
-Hézaine), whose note data stays under the same licence.
+(`scripts/library/pieces.json`: score paths at a pinned commit, style, Henle
+level and its source page where Henle graded the piece, and documented fixes:
+a typo in a score, a tempo LilyPond ignored, and old syntax current LilyPond
+rejects). The build stops if a score sets no tempo or if the tempo played is
+not one the score sets. Each piece's typesetter, source edition and licence
+are in `library.json`: public domain, or CC BY-SA 2.5/3.0 (the Schumann
+pieces, typeset by Philippe Hézaine, and Sousa's The Washington Post), whose
+note data stays under the same licence.
 
 Pushing to `main` runs the tests, builds, and force-pushes `dist/` to the
 `gh-pages` branch, which GitHub Pages serves

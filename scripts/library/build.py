@@ -25,7 +25,9 @@ REPO = 'https://github.com/MutopiaProject/MutopiaProject'
 
 
 def sh(*args, cwd=None):
-    subprocess.run(args, cwd=cwd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    r = subprocess.run(args, cwd=cwd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    if r.returncode:
+        sys.exit(f"{' '.join(map(str, args[:2]))} failed:\n" + '\n'.join(r.stderr.splitlines()[-15:]))
 
 
 def fetch(work: Path) -> Path:
@@ -56,8 +58,9 @@ def convert(piece: dict, repo: Path, work: Path) -> dict:
     ly_path = work / src.name
     text = src.read_text(errors='replace')
     for fix in piece.get('fixes', []):
-        if text.count(fix['from']) != 1:
-            sys.exit(f"{piece['id']}: fix {fix['from']!r} must match exactly once")
+        n = text.count(fix['from'])
+        if n == 0 or (n != 1 and not fix.get('all')):
+            sys.exit(f"{piece['id']}: fix {fix['from']!r} must match exactly once (or set \"all\")")
         text = text.replace(fix['from'], fix['to'])
     ly_path.write_text(text)
     bin_dir = Path(lilypond.executable()).parent
@@ -69,13 +72,27 @@ def convert(piece: dict, repo: Path, work: Path) -> dict:
     tracks = [t for t in mid.tracks if any(m.type == 'note_on' and m.velocity > 0 for m in t)]
     if len(tracks) != 2:
         sys.exit(f"{piece['id']}: expected 2 note tracks (staves), found {len(tracks)}")
-    tempo = num = den = None
+    # Tempo: the last one set by the first note. LilyPond writes its default (quarter = 60) at
+    # the start and the score's own \tempo after it at the same time, so the first one is not it.
+    first_note = min(sum(m.time for m in t[:i + 1]) for t in tracks for i, m in enumerate(t) if m.type == 'note_on' and m.velocity > 0)
+    tempos, num, den, explicit = [], None, None, False
     for t in mid.tracks:
+        at = 0
         for m in t:
-            if m.type == 'set_tempo' and tempo is None:
-                tempo = m.tempo
+            at += m.time
+            if m.type == 'set_tempo' and at <= first_note:
+                tempos.append((at, len(tempos), m.tempo))
             if m.type == 'time_signature' and num is None:
                 num, den = m.numerator, m.denominator
+    # The tempo played must be one the score sets (in quarter notes); a setting LilyPond ignored
+    # (commented out, or in a context that does not exist) would leave its default, quarter = 60.
+    code = re.sub(r'%[^\n]*', '', ly)  # comments removed
+    declared = {float(n) * (1.5 if dot else 1) * 4 / int(unit) for unit, dot, n in re.findall(r'\\tempo[^\n=]*?(\d+)(\.?)\s*=\s*(\d+)', code)}
+    declared |= {float(n) * 4 / int(unit) for n, unit in re.findall(r"ly:make-moment\s+(\d+)\s*[/ ]\s*(\d+)", code)}
+    tempo = max(tempos)[2]  # latest time; at one time, the later message
+    played = round(mido.tempo2bpm(tempo), 3)
+    if not any(abs(played - d) < 0.01 for d in declared):
+        sys.exit(f"{piece['id']}: plays quarter = {played}, but the score sets {sorted(declared) or 'no tempo'}")
     unit = Fraction(mid.ticks_per_beat * 4, den)  # ticks per counted beat
 
     notes = []
@@ -92,7 +109,9 @@ def convert(piece: dict, repo: Path, work: Path) -> dict:
 
     return {
         'id': piece['id'], 'title': piece['title'], 'by': piece['by'], 'work': piece['work'],
-        'level': piece['level'], 'levelUrl': piece['levelUrl'],
+        'style': piece['style'],
+        # Henle's level where Henle has graded the piece; null where it has not (no other source is used).
+        'level': piece.get('level'), 'levelUrl': piece.get('levelUrl'),
         'beatsPerBar': num,
         'bpm': round(mido.tempo2bpm(tempo) * den / 4),  # MIDI tempo is in quarter notes
         'pickup': float(partial(ly) * den),

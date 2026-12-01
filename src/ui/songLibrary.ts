@@ -6,9 +6,10 @@ export interface LibraryEntry {
   title: string;
   /** songs: the short first songs; pieces: complete pieces from scores; mine: the user's own. */
   group: 'songs' | 'pieces' | 'mine';
-  /** Pieces: composer, work and difficulty (G. Henle's level, 1-9). */
+  /** Pieces: composer, work, style (Classical, Ragtime, March) and difficulty (G. Henle's level, 1-9; none where not graded). */
   by?: string;
   work?: string;
+  style?: string;
   level?: number;
   /** Playing time at the song's tempo. */
   seconds: number;
@@ -19,7 +20,10 @@ type Page =
   | { kind: 'home' }
   | { kind: 'songs' }
   | { kind: 'levels' }
+  /** level 0: the pieces Henle has not graded. */
   | { kind: 'level'; level: number }
+  | { kind: 'styles' }
+  | { kind: 'style'; style: string }
   | { kind: 'composers' }
   | { kind: 'composer'; by: string }
   | { kind: 'mine' };
@@ -32,12 +36,23 @@ export function duration(seconds: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
+/** Levels Henle gave, lowest first. */
+const gradedLevels = (list: readonly LibraryEntry[]) =>
+  [...new Set(list.flatMap((e) => (e.level ? [e.level] : [])))].sort((a, b) => a - b);
+/** Styles in the order the app lists them (classical first), then any other. */
+const STYLE_ORDER = ['Classical', 'Ragtime', 'March'];
+const styles = (list: readonly LibraryEntry[]) =>
+  [...new Set(list.map((e) => e.style!))].sort((a, b) => (STYLE_ORDER.indexOf(a) + 1 || 99) - (STYLE_ORDER.indexOf(b) + 1 || 99));
+/** Easiest first; not graded last. */
+const byLevel = (list: readonly LibraryEntry[]) => [...list].sort((a, b) => (a.level ?? 99) - (b.level ?? 99));
+const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
+
 /** Last name of a composer ("Robert Schumann" -> "Schumann"), for sorting. */
 const surname = (by: string) => by.split(' ').at(-1) ?? by;
 
 /**
  * The song library: a start page with Free play (in practice), search and the
- * categories (Songs, Pieces by level, Pieces by composer, My songs); each opens
+ * categories (Songs, Pieces by style, level and composer, My songs); each opens
  * a page of its songs, with a back button to where it was opened from. A page
  * opened slides in over the one it came from (back: the other way), and the
  * library's height follows. The current song is marked, and so is the way to it.
@@ -88,7 +103,7 @@ export class SongLibraryView {
     this.stack = [{ kind: 'home' }];
     if (e?.group === 'songs') this.stack.push({ kind: 'songs' });
     else if (e?.group === 'mine') this.stack.push({ kind: 'mine' });
-    else if (e?.group === 'pieces' && e.level !== undefined) this.stack.push({ kind: 'levels' }, { kind: 'level', level: e.level });
+    else if (e?.group === 'pieces') this.stack.push({ kind: 'styles' }, { kind: 'style', style: e.style! });
     this.draw();
   }
 
@@ -116,7 +131,9 @@ export class SongLibraryView {
       case 'home': return 'Library';
       case 'songs': return 'Songs';
       case 'levels': return 'Pieces by level';
-      case 'level': return `Level ${p.level} · ${LEVEL_WORD(p.level)}`;
+      case 'level': return p.level ? `Level ${p.level} · ${LEVEL_WORD(p.level)}` : 'Not graded';
+      case 'styles': return 'Pieces by style';
+      case 'style': return p.style;
       case 'composers': return 'Pieces by composer';
       case 'composer': return p.by;
       case 'mine': return 'My songs';
@@ -127,7 +144,8 @@ export class SongLibraryView {
   private shortTitle(p: Page): string {
     switch (p.kind) {
       case 'levels': return 'Levels';
-      case 'level': return `Level ${p.level}`;
+      case 'level': return p.level ? `Level ${p.level}` : 'Not graded';
+      case 'styles': return 'Styles';
       case 'composers': return 'Composers';
       case 'composer': return surname(p.by);
       default: return this.title(p);
@@ -165,9 +183,10 @@ export class SongLibraryView {
       if (this.freePlay) rows.push(this.songRow({ id: this.freePlay.id, title: this.freePlay.title, group: 'songs', seconds: 0 }, 'Play anything; what you play rises up the screen'));
       const songs = all.filter((e) => e.group === 'songs');
       const mine = all.filter((e) => e.group === 'mine');
-      const levels = [...new Set(pieces.map((e) => e.level!))].sort((a, b) => a - b);
+      const levels = gradedLevels(pieces);
       const composers = new Set(pieces.map((e) => e.by));
       rows.push(this.navRow('Songs', `${songs.length} short songs to start with`, { kind: 'songs' }, songs));
+      rows.push(this.navRow('Pieces by style', styles(pieces).join(', '), { kind: 'styles' }, pieces));
       rows.push(this.navRow('Pieces by level', `${pieces.length} complete pieces, levels ${levels[0]}–${levels.at(-1)}`, { kind: 'levels' }, pieces));
       rows.push(this.navRow('Pieces by composer', `${composers.size} composers`, { kind: 'composers' }, pieces));
       rows.push(this.navRow('My songs', mine.length ? `${mine.length} song${mine.length === 1 ? '' : 's'}` : 'None yet: make one in the editor', { kind: 'mine' }, mine));
@@ -176,13 +195,22 @@ export class SongLibraryView {
       if (!list.length) rows.push(this.note('None yet: open the editor to make or import one'));
       for (const e of list) rows.push(this.songRow(e, this.detail(e, false)));
     } else if (p.kind === 'levels') {
-      for (const level of [...new Set(pieces.map((e) => e.level!))].sort((a, b) => a - b)) {
+      for (const level of gradedLevels(pieces)) {
         const list = pieces.filter((e) => e.level === level);
-        rows.push(this.navRow(`Level ${level} · ${LEVEL_WORD(level)}`, `${list.length} pieces`, { kind: 'level', level }, list));
+        rows.push(this.navRow(`Level ${level} · ${LEVEL_WORD(level)}`, count(list.length, 'piece'), { kind: 'level', level }, list));
       }
-      rows.push(this.note('Levels of difficulty from G. Henle Verlag (1–9).'));
+      const ungraded = pieces.filter((e) => e.level === undefined);
+      if (ungraded.length) rows.push(this.navRow('Not graded', count(ungraded.length, 'piece'), { kind: 'level', level: 0 }, ungraded));
+      rows.push(this.note('Levels of difficulty from G. Henle Verlag (1–9). Not graded: pieces Henle has not graded.'));
     } else if (p.kind === 'level') {
-      for (const e of pieces.filter((x) => x.level === p.level)) rows.push(this.songRow(e, this.detail(e, false)));
+      for (const e of pieces.filter((x) => (x.level ?? 0) === p.level)) rows.push(this.songRow(e, this.detail(e, p.level === 0)));
+    } else if (p.kind === 'styles') {
+      for (const style of styles(pieces)) {
+        const list = pieces.filter((e) => e.style === style);
+        rows.push(this.navRow(style, count(list.length, 'piece'), { kind: 'style', style }, list));
+      }
+    } else if (p.kind === 'style') {
+      for (const e of byLevel(pieces.filter((x) => x.style === p.style))) rows.push(this.songRow(e, this.detail(e, true)));
     } else if (p.kind === 'composers') {
       const names = [...new Set(pieces.map((e) => e.by!))].sort((a, b) => surname(a).localeCompare(surname(b)));
       for (const by of names) {
@@ -190,8 +218,9 @@ export class SongLibraryView {
         rows.push(this.navRow(by, `${list.length} piece${list.length === 1 ? '' : 's'}`, { kind: 'composer', by }, list));
       }
     } else if (p.kind === 'composer') {
-      const list = pieces.filter((e) => e.by === p.by).sort((a, b) => a.level! - b.level!);
-      for (const e of list) rows.push(this.songRow(e, [`Level ${e.level}`, e.work, duration(e.seconds)].filter(Boolean).join(' · ')));
+      for (const e of byLevel(pieces.filter((x) => x.by === p.by))) {
+        rows.push(this.songRow(e, [e.level ? `Level ${e.level}` : null, e.work, duration(e.seconds)].filter(Boolean).join(' · ')));
+      }
     }
     this.body.replaceChildren(...rows);
     if (old) this.swap(old, dir);
@@ -199,7 +228,7 @@ export class SongLibraryView {
 
   /** What a song row says under its title. */
   private detail(e: LibraryEntry, withGroup: boolean): string {
-    const parts = e.group === 'pieces' ? [e.by, e.work, withGroup ? `Level ${e.level}` : null] : [withGroup ? (e.group === 'mine' ? 'My song' : 'Song') : null];
+    const parts = e.group === 'pieces' ? [e.by, e.work, withGroup && e.level ? `Level ${e.level}` : null] : [withGroup ? (e.group === 'mine' ? 'My song' : 'Song') : null];
     return [...parts, duration(e.seconds)].filter(Boolean).join(' · ');
   }
 

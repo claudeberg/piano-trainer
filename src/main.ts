@@ -132,7 +132,7 @@ function libraryEntries(): LibraryEntry[] {
   const seconds = (x: Song) => (Math.max(0, ...x.events.map((e) => e.start + e.dur)) * 60) / x.bpm;
   return [
     ...SONGS.map((x): LibraryEntry => ({ id: x.id, title: x.title, group: 'songs', seconds: seconds(x) })),
-    ...LIBRARY.map((x): LibraryEntry => ({ id: x.id, title: x.title, group: 'pieces', by: x.by, work: x.work, level: x.level, seconds: seconds(x) })),
+    ...LIBRARY.map((x): LibraryEntry => ({ id: x.id, title: x.title, group: 'pieces', by: x.by, work: x.work, style: x.style, level: x.level ?? undefined, seconds: seconds(x) })),
     ...userSongs.map((u): LibraryEntry => { const x = toSong(u); return { id: x.id, title: x.title, group: 'mine', seconds: seconds(x) }; }),
   ];
 }

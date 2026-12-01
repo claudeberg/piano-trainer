@@ -4,11 +4,11 @@ import data from '../src/music/library.json';
 import { LIBRARY } from '../src/music/library';
 import { SONGS } from '../src/music/songs';
 
-const spec = JSON.parse(readFileSync(new URL('../scripts/library/pieces.json', import.meta.url), 'utf8')) as { pieces: { id: string; level: number }[] };
+const spec = JSON.parse(readFileSync(new URL('../scripts/library/pieces.json', import.meta.url), 'utf8')) as { pieces: { id: string; level?: number }[] };
 
 describe('piece library (built from Mutopia by scripts/library/build.py)', () => {
   it('holds exactly the pieces listed in pieces.json, with their levels', () => {
-    expect(LIBRARY.map((p) => [p.id, p.level])).toEqual(spec.pieces.map((p) => [p.id, p.level]));
+    expect(LIBRARY.map((p) => [p.id, p.level])).toEqual(spec.pieces.map((p) => [p.id, p.level ?? null]));
   });
   it('ids are unique and do not clash with the songs', () => {
     const ids = [...LIBRARY.map((p) => p.id), ...SONGS.map((s) => s.id)];
@@ -27,13 +27,18 @@ describe('piece library (built from Mutopia by scripts/library/build.py)', () =>
       }
     }
   });
-  it('every piece has both hands, a tempo, a level 1..9 and a source with its licence', () => {
+  it('every piece has both hands, a tempo, a style, a Henle level 1..9 with its page or none, and a source with its licence', () => {
     for (const p of data.pieces) {
       const hands = new Set(p.notes.map((n) => n[3]));
       expect([...hands].sort(), p.id).toEqual(['L', 'R']);
       expect(p.bpm, p.id).toBeGreaterThan(0);
-      expect(p.level, p.id).toBeGreaterThanOrEqual(1);
-      expect(p.level, p.id).toBeLessThanOrEqual(9);
+      expect(['Classical', 'Ragtime', 'March'], p.id).toContain(p.style);
+      if (p.level === null) expect(p.levelUrl, p.id).toBeNull();
+      else {
+        expect(p.level, p.id).toBeGreaterThanOrEqual(1);
+        expect(p.level, p.id).toBeLessThanOrEqual(9);
+        expect(p.levelUrl, p.id).toMatch(/^https:\/\/www\.henle\.de\//);
+      }
       expect(p.source.mutopia, p.id).toMatch(/^https:\/\/github\.com\/MutopiaProject\/MutopiaProject\/blob\/[0-9a-f]{40}\//);
       expect(p.source.license, p.id).toMatch(/Public Domain|Creative Commons Attribution-ShareAlike/);
     }

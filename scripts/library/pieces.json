@@ -10,7 +10,8 @@
       "level": 1,
       "levelUrl": "https://www.henle.de/us/Notebook-for-Anna-Magdalena-Bach/HN-349",
       "ly": "ftp/BachJS/BWVAnh114/anna-magdalena-04/anna-magdalena-04.ly",
-      "midi": "anna-magdalena-04.midi"
+      "midi": "anna-magdalena-04.midi",
+      "style": "Classical"
     },
     {
       "id": "petzold-minuet-g-minor",
@@ -20,7 +21,8 @@
       "level": 1,
       "levelUrl": "https://www.henle.de/en/levels-of-difficulty/",
       "ly": "ftp/BachJS/BWVAnh115/anna-magdalena-05/anna-magdalena-05.ly",
-      "midi": "anna-magdalena-05.midi"
+      "midi": "anna-magdalena-05.midi",
+      "style": "Classical"
     },
     {
       "id": "burgmuller-candeur",
@@ -37,7 +39,8 @@
           "to": "f8-5_\\p",
           "why": "typo: an octave mark after the duration, a syntax error in current LilyPond; the note is F5 (nearest F to the preceding G5), the figure F-D-C-B the bar repeats"
         }
-      ]
+      ],
+      "style": "Classical"
     },
     {
       "id": "burgmuller-arabesque",
@@ -47,7 +50,8 @@
       "level": 1,
       "levelUrl": "https://www.henle.de/25-Etudes-op.-100/HN-1726",
       "ly": "ftp/BurgmullerJFF/O100/25EF-02/25EF-02.ly",
-      "midi": "25EF-02.midi"
+      "midi": "25EF-02.midi",
+      "style": "Classical"
     },
     {
       "id": "schumann-melodie",
@@ -57,7 +61,8 @@
       "level": 2,
       "levelUrl": "https://www.henle.de/en/Album-for-the-Young-op.-68/HN-45",
       "ly": "ftp/SchumannR/O68/schumann-op68-01-melodie/schumann-op68-01-melodie.ly",
-      "midi": "schumann-op68-01-melodie.midi"
+      "midi": "schumann-op68-01-melodie.midi",
+      "style": "Classical"
     },
     {
       "id": "schumann-soldatenmarsch",
@@ -67,7 +72,8 @@
       "level": 2,
       "levelUrl": "https://www.henle.de/en/Album-for-the-Young-op.-68/HN-45",
       "ly": "ftp/SchumannR/O68/schumann-op68-02-marche-militaire/schumann-op68-02-marche-militaire.ly",
-      "midi": "schumann-op68-02-marche-militaire.midi"
+      "midi": "schumann-op68-02-marche-militaire.midi",
+      "style": "Classical"
     },
     {
       "id": "schumann-trallerliedchen",
@@ -77,7 +83,15 @@
       "level": 2,
       "levelUrl": "https://www.henle.de/en/Album-for-the-Young-op.-68/HN-45",
       "ly": "ftp/SchumannR/O68/schumann-op68-03-chanson-fredonnee/schumann-op68-03-chanson-fredonnee.ly",
-      "midi": "schumann-op68-03-chanson-fredonnee.midi"
+      "midi": "schumann-op68-03-chanson-fredonnee.midi",
+      "style": "Classical",
+      "fixes": [
+        {
+          "from": "\\context {\n\ttempoWholesPerMinute",
+          "to": "\\context { \\Score\n\ttempoWholesPerMinute",
+          "why": "the tempo was set in a \\context without a context name, so LilyPond ignored it and played quarter = 60; the score's tempo is quarter = 70"
+        }
+      ]
     },
     {
       "id": "schumann-stuckchen",
@@ -87,7 +101,8 @@
       "level": 2,
       "levelUrl": "https://www.henle.de/en/Album-for-the-Young-op.-68/HN-45",
       "ly": "ftp/SchumannR/O68/schumann-op68-05-petite-piece/schumann-op68-05-petite-piece.ly",
-      "midi": "schumann-op68-05-petite-piece.midi"
+      "midi": "schumann-op68-05-petite-piece.midi",
+      "style": "Classical"
     },
     {
       "id": "bach-prelude-c",
@@ -97,7 +112,8 @@
       "level": 2,
       "levelUrl": "https://www.henle.de/en/levels-of-difficulty/",
       "ly": "ftp/BachJS/BWV846/wtk1-prelude1/wtk1-prelude1.ly",
-      "midi": "wtk1-prelude1.midi"
+      "midi": "wtk1-prelude1.midi",
+      "style": "Classical"
     },
     {
       "id": "schumann-wilder-reiter",
@@ -107,7 +123,8 @@
       "level": 3,
       "levelUrl": "https://www.henle.de/en/Album-for-the-Young-op.-68/HN-45",
       "ly": "ftp/SchumannR/O68/schumann-op68-08-cavalier-sauvage/schumann-op68-08-cavalier-sauvage.ly",
-      "midi": "schumann-op68-08-cavalier-sauvage.midi"
+      "midi": "schumann-op68-08-cavalier-sauvage.midi",
+      "style": "Classical"
     },
     {
       "id": "schumann-frohlicher-landmann",
@@ -117,7 +134,8 @@
       "level": 3,
       "levelUrl": "https://www.henle.de/en/Album-for-the-Young-op.-68/HN-45",
       "ly": "ftp/SchumannR/O68/schumann-op68-10-gai-laboureur/schumann-op68-10-gai-laboureur.ly",
-      "midi": "schumann-op68-10-gai-laboureur.midi"
+      "midi": "schumann-op68-10-gai-laboureur.midi",
+      "style": "Classical"
     },
     {
       "id": "clementi-sonatina-1",
@@ -127,7 +145,8 @@
       "level": 3,
       "levelUrl": "https://www.henle.de/en/Six-Piano-Sonatinas-op.-36/HN-848",
       "ly": "ftp/ClementiM/O36/sonatina-1/sonatina-1.ly",
-      "midi": "sonatina-1.midi"
+      "midi": "sonatina-1.midi",
+      "style": "Classical"
     },
     {
       "id": "beethoven-fur-elise",
@@ -137,7 +156,157 @@
       "level": 3,
       "levelUrl": "https://www.henle.de/Am-Klavier-9-bekannte-Originalstuecke/HN-1808",
       "ly": "ftp/BeethovenLv/WoO59/fur_Elise_WoO59/fur_Elise_WoO59.ly",
-      "midi": "fur_Elise_WoO59.midi"
+      "midi": "fur_Elise_WoO59.midi",
+      "style": "Classical"
+    },
+    {
+      "id": "joplin-entertainer",
+      "title": "The Entertainer",
+      "by": "Scott Joplin",
+      "work": "1902",
+      "style": "Ragtime",
+      "level": 4,
+      "levelUrl": "https://www.henle.de/The-Entertainer/HN-1727",
+      "ly": "ftp/JoplinS/entertainer/entertainer.ly",
+      "midi": "entertainer.midi"
+    },
+    {
+      "id": "joplin-maple-leaf",
+      "title": "Maple Leaf Rag",
+      "by": "Scott Joplin",
+      "work": "1899",
+      "style": "Ragtime",
+      "level": 4,
+      "levelUrl": "https://www.henle.de/Maple-Leaf-Rag/HN-1728",
+      "ly": "ftp/JoplinS/maple/maple.ly",
+      "midi": "maple.midi",
+      "fixes": [
+        {
+          "from": "\\applyMusic #unfold-repeats",
+          "to": "\\unfoldRepeats",
+          "all": true,
+          "why": "LilyPond 2.14 syntax that convert-ly does not update: unfold-repeats now takes arguments; \\unfoldRepeats is the same thing"
+        }
+      ]
+    },
+    {
+      "id": "joplin-sugar-cane",
+      "title": "Sugar Cane",
+      "by": "Scott Joplin",
+      "work": "1908",
+      "style": "Ragtime",
+      "ly": "ftp/JoplinS/sugar-cane/sugar-cane.ly",
+      "midi": "sugar-cane.midi",
+      "fixes": [
+        {
+          "from": "\\applyMusic #unfold-repeats",
+          "to": "\\unfoldRepeats",
+          "all": true,
+          "why": "LilyPond 2.14 syntax that convert-ly does not update: unfold-repeats now takes arguments; \\unfoldRepeats is the same thing"
+        }
+      ]
+    },
+    {
+      "id": "joplin-breeze-from-alabama",
+      "title": "A Breeze from Alabama",
+      "by": "Scott Joplin",
+      "work": "1902",
+      "style": "Ragtime",
+      "ly": "ftp/JoplinS/a-breeze-from-alabama/a-breeze-from-alabama.ly",
+      "midi": "a-breeze-from-alabama.midi"
+    },
+    {
+      "id": "joplin-peacherine",
+      "title": "Peacherine Rag",
+      "by": "Scott Joplin",
+      "work": "1901",
+      "style": "Ragtime",
+      "ly": "ftp/JoplinS/peacherine/peacherine.ly",
+      "midi": "peacherine.midi"
+    },
+    {
+      "id": "joplin-search-light",
+      "title": "Search-Light Rag",
+      "by": "Scott Joplin",
+      "work": "1907",
+      "style": "Ragtime",
+      "ly": "ftp/JoplinS/search/search.ly",
+      "midi": "search.midi"
+    },
+    {
+      "id": "joplin-pineapple",
+      "title": "Pineapple Rag",
+      "by": "Scott Joplin",
+      "work": "1908",
+      "style": "Ragtime",
+      "ly": "ftp/JoplinS/PineappleRag/PineappleRag.ly",
+      "midi": "PineappleRag.midi"
+    },
+    {
+      "id": "joplin-sun-flower",
+      "title": "Sun Flower Slow Drag",
+      "by": "Scott Joplin",
+      "work": "1901, with Scott Hayden",
+      "style": "Ragtime",
+      "ly": "ftp/JoplinS/sun-flower-slow-drag/sun-flower-slow-drag.ly",
+      "midi": "sun-flower-slow-drag.midi"
+    },
+    {
+      "id": "sousa-stars-and-stripes",
+      "title": "The Stars and Stripes Forever",
+      "by": "John Philip Sousa",
+      "work": "1897",
+      "style": "March",
+      "ly": "ftp/SousaJP/TheStarsAndStripesForever/TheStarsAndStripesForever.ly",
+      "midi": "TheStarsAndStripesForever.midi"
+    },
+    {
+      "id": "sousa-liberty-bell",
+      "title": "The Liberty Bell",
+      "by": "John Philip Sousa",
+      "work": "1893",
+      "style": "March",
+      "ly": "ftp/SousaJP/TheLibertyBell/TheLibertyBell.ly",
+      "midi": "TheLibertyBell.midi"
+    },
+    {
+      "id": "sousa-washington-post",
+      "title": "The Washington Post",
+      "by": "John Philip Sousa",
+      "work": "1889",
+      "style": "March",
+      "ly": "ftp/SousaJP/sousa_washington_post/sousa_washington_post.ly",
+      "midi": "sousa_washington_post.midi",
+      "fixes": [
+        {
+          "from": "#(set-octavation 1)",
+          "to": "\\ottava #1",
+          "all": true,
+          "why": "old (pre-2.12) syntax for an 8va mark, removed from LilyPond; notes are written at pitch either way"
+        },
+        {
+          "from": "#(set-octavation 0)",
+          "to": "\\ottava #0",
+          "all": true,
+          "why": "end of that 8va mark"
+        }
+      ]
+    },
+    {
+      "id": "sousa-el-capitan",
+      "title": "El Capitan",
+      "by": "John Philip Sousa",
+      "work": "1896",
+      "style": "March",
+      "ly": "ftp/SousaJP/ElCapitanMarch/ElCapitanMarch.ly",
+      "midi": "ElCapitanMarch.midi",
+      "fixes": [
+        {
+          "from": "betweensystemspace = 1\\mm",
+          "to": "",
+          "why": "an old page-layout setting that current LilyPond rejects; layout only, the notes are unchanged"
+        }
+      ]
     }
   ]
 }

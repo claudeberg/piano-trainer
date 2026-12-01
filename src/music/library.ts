@@ -11,12 +11,14 @@ export interface LibraryPiece extends Song {
   by: string;
   /** Catalogue number or collection, e.g. "Op. 68 No. 10". */
   work: string;
-  /** G. Henle Verlag's level of difficulty, 1 (easy) .. 9 (difficult). */
-  level: number;
+  /** Classical, Ragtime or March. */
+  style: string;
+  /** G. Henle Verlag's level of difficulty, 1 (easy) .. 9 (difficult); null where Henle has not graded it. */
+  level: number | null;
 }
 
 interface RawPiece {
-  id: string; title: string; by: string; work: string; level: number;
+  id: string; title: string; by: string; work: string; style: string; level: number | null;
   beatsPerBar: number; bpm: number; pickup: number;
   notes: [number, number, number, string][];
 }
@@ -27,7 +29,7 @@ function toSong(p: RawPiece): LibraryPiece {
   // Bar lines: after the pickup, every beatsPerBar beats.
   const barStarts = [0];
   for (let t = p.pickup > 0 ? p.pickup : p.beatsPerBar; t < end - 1e-6; t += p.beatsPerBar) barStarts.push(t);
-  return { id: p.id, title: p.title, by: p.by, work: p.work, level: p.level, events, barStarts, beatsPerBar: p.beatsPerBar, bpm: p.bpm };
+  return { id: p.id, title: p.title, by: p.by, work: p.work, style: p.style, level: p.level, events, barStarts, beatsPerBar: p.beatsPerBar, bpm: p.bpm };
 }
 
 // JSON arrays are typed as (string | number)[]; tests/library.test.ts checks the shape.
