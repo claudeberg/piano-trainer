@@ -4,7 +4,8 @@ import { SustainPedal, type PedalMode } from '../src/audio/sustain';
 const make = (mode: PedalMode) => {
   const ended: number[] = [];
   const damped: [number, number][] = [];
-  return { p: new SustainPedal(mode, (m) => ended.push(m), (m, a) => damped.push([m, a])), ended, damped };
+  const held: [number, number][] = [];
+  return { p: new SustainPedal(mode, (m) => ended.push(m), (m, a) => damped.push([m, a]), (m, l) => held.push([m, l])), ended, damped, held };
 };
 
 describe('SustainPedal', () => {
@@ -93,5 +94,34 @@ describe('SustainPedal', () => {
     expect(p.damping).toBe(0);
     p.press(-1);
     expect(p.damping).toBe(1);
+  });
+
+  it('mute mode: the pedal lowers the sustain of keys still held, and lifting brings it back', () => {
+    const { p, held, ended } = make('mute');
+    p.keyDown(60); p.struck(60);
+    expect(held).toEqual([]); // pedal up: as the sound has it
+    p.press(0.5);
+    expect(held).toEqual([[60, 0.5]]);
+    p.keyDown(64); p.struck(64); // struck under the pedal: lowered from the start
+    expect(held.at(-1)).toEqual([64, 0.5]);
+    p.press(0);
+    expect(held.slice(-2).sort()).toEqual([[60, 1], [64, 1]]);
+    expect(ended).toEqual([]); // held keys are not ended by the pedal
+  });
+
+  it('sustain mode does not touch held keys', () => {
+    const { p, held } = make('sustain');
+    p.keyDown(60); p.struck(60);
+    p.press(0.5); p.press(0);
+    expect(held.every(([, l]) => l === 1)).toBe(true);
+  });
+
+  it('a released key is no longer held: the pedal damps it instead', () => {
+    const { p, held, damped } = make('mute');
+    p.keyDown(60); p.keyUp(60);
+    held.length = 0;
+    p.press(0.5);
+    expect(held).toEqual([]);
+    expect(damped.at(-1)).toEqual([60, 0.5]);
   });
 });

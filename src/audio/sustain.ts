@@ -9,6 +9,8 @@
  *    further it is pressed the faster they are cut; all the way: they end.
  * Damping 0 rings freely, 1 ends the note (a normal release); in between the
  * note dies away (see Synth.damp).
+ * In mute mode the pedal also lowers the sustain of keys still held, to
+ * 1 - depth of the sound's own (sounds that sustain only, see Synth.holdLevel).
  */
 export type PedalMode = 'sustain' | 'mute';
 
@@ -16,6 +18,8 @@ export class SustainPedal {
   /** How far the pedal is pressed, 0 (up) .. 1 (down). */
   private depth = 0;
   private ringing = new Set<number>();
+  /** Keys held down. */
+  private held = new Set<number>();
 
   constructor(
     private mode: PedalMode,
@@ -23,7 +27,12 @@ export class SustainPedal {
     private readonly end: (midi: number) => void,
     /** The released note rings on, damped by 0 (freely) .. <1 (see Synth.damp). */
     private readonly damp: (midi: number, amount: number) => void = () => {},
+    /** A held key's sustain is at `level` of the sound's own, 0 .. 1 (see Synth.holdLevel). */
+    private readonly hold: (midi: number, level: number) => void = () => {},
   ) {}
+
+  /** Sustain of held keys, of the sound's own: lowered by the mute pedal, else 1. */
+  get holdLevel(): number { return this.mode === 'mute' ? 1 - this.depth : 1; }
 
   /** How much released notes are damped: 0 rings freely, 1 ends them. */
   get damping(): number {
@@ -47,16 +56,24 @@ export class SustainPedal {
   /** A key goes down: a note of it still ringing ends first (the key is struck again). */
   keyDown(midi: number): void {
     if (this.ringing.delete(midi)) this.end(midi);
+    this.held.add(midi);
+  }
+
+  /** The key's note has started: under the mute pedal its sustain is lowered from the start. */
+  struck(midi: number): void {
+    if (this.holdLevel < 1) this.hold(midi, this.holdLevel);
   }
 
   /** A key is released: its note ends now, or rings on, damped by the pedal. */
   keyUp(midi: number): void {
+    this.held.delete(midi);
     if (!this.sustaining) { this.end(midi); return; }
     this.ringing.add(midi);
     this.damp(midi, this.damping);
   }
 
   private apply(): void {
+    for (const m of this.held) this.hold(m, this.holdLevel);
     const ringing = [...this.ringing];
     if (!this.sustaining) {
       this.ringing.clear();

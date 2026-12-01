@@ -9,9 +9,13 @@ describe('half-pedal damping', () => {
     expect(dampTau(0.1, 0.25)).toBeGreaterThan(dampTau(0.1, 0.75)); // more damping: faster
   });
   it('the damper level falls exponentially, and holds when not damped', () => {
-    expect(dampAt({ d0: 1, t0: 2, tau: 0.5 }, 2.5)).toBeCloseTo(Math.exp(-1));
-    expect(dampAt({ d0: 0.4, t0: 2, tau: Infinity }, 9)).toBe(0.4);
-    expect(dampAt({ d0: 1, t0: 2, tau: 0.5 }, 1)).toBe(1); // before it started
+    expect(dampAt({ d0: 1, t0: 2, tau: 0.5, to: 0 }, 2.5)).toBeCloseTo(Math.exp(-1));
+    expect(dampAt({ d0: 0.4, t0: 2, tau: Infinity, to: 0 }, 9)).toBe(0.4);
+    expect(dampAt({ d0: 1, t0: 2, tau: 0.5, to: 0 }, 1)).toBe(1); // before it started
+  });
+  it('a lowered sustain glides to its level (and back up)', () => {
+    expect(dampAt({ d0: 1, t0: 0, tau: 0.2, to: 0.5 }, 0.2)).toBeCloseTo(0.5 + 0.5 * Math.exp(-1));
+    expect(dampAt({ d0: 0.5, t0: 0, tau: 0.2, to: 1 }, 10)).toBeCloseTo(1);
   });
 });
 

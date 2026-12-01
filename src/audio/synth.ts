@@ -176,11 +176,11 @@ interface Voice {
   damp: Damp;
 }
 
-/** A damper's level: d0 at context time t0, falling with time constant tau (Infinity: held at d0). */
-export interface Damp { d0: number; t0: number; tau: number }
+/** A damper's level: d0 at context time t0, heading for `to` with time constant tau (Infinity: held at d0). */
+export interface Damp { d0: number; t0: number; tau: number; to: number }
 /** The damper's level at time t (computed: AudioParam.value is unreliable under automation, see envelopeAt). */
 export function dampAt(d: Damp, t: number): number {
-  return Number.isFinite(d.tau) ? d.d0 * Math.exp(-Math.max(0, t - d.t0) / d.tau) : d.d0;
+  return Number.isFinite(d.tau) ? d.to + (d.d0 - d.to) * Math.exp(-Math.max(0, t - d.t0) / d.tau) : d.d0;
 }
 /**
  * Half-pedal: a released note damped by `amount` dies away with a time constant
@@ -296,14 +296,32 @@ export class Synth {
   damp(midi: number, amount: number): void {
     const v = this.voices.get(midi);
     if (!v) return;
+    this.damperTo(v, 0, dampTau(v.release, amount));
+  }
+
+  /**
+   * Mute pedal on a held note of a sound that sustains (organ, strings...): its
+   * sustain is lowered to `level` (1: as the sound has it, 0: none, so it dies
+   * away like a piano note), gliding there at the sound's own decay rate, and
+   * back up when the pedal lifts. Held notes of decaying sounds are left alone
+   * (a piano's damper does not touch a held key).
+   */
+  holdLevel(midi: number, level: number): void {
+    const v = this.voices.get(midi);
+    if (!v?.sustaining) return;
+    if (level >= 1 && v.damp.to === 1) return; // never lowered: nothing to bring back
+    this.damperTo(v, Math.max(0, Math.min(1, level)), v.env?.decayTauS ?? v.release);
+  }
+
+  /** Move a voice's damper toward `to` with time constant tau (Infinity: hold where it is). */
+  private damperTo(v: Voice, to: number, tau: number): void {
+    if (tau === v.damp.tau && to === v.damp.to) return;
     const t = this.ctx.currentTime;
     const now = dampAt(v.damp, t);
-    const tau = dampTau(v.release, amount);
-    if (tau === v.damp.tau) return;
     v.damper.gain.cancelScheduledValues(t);
     v.damper.gain.setValueAtTime(now, t);
-    if (Number.isFinite(tau)) v.damper.gain.setTargetAtTime(0, t, tau);
-    v.damp = { d0: now, t0: t, tau };
+    if (Number.isFinite(tau)) v.damper.gain.setTargetAtTime(to, t, tau);
+    v.damp = { d0: now, t0: t, tau, to };
   }
 
   /** Sound for notes started from now on (sounding notes keep theirs). */
@@ -376,7 +394,7 @@ export class Synth {
     osc.stop(t + len);
 
     const env: Envelope = { t0: t, attackS: snd.attackS, peak, sustain: snd.sustain, decayTauS: snd.decayTauS };
-    this.voices.set(midi, { gain, osc, sustaining: holds, release: snd.releaseTauS, bend: 0, until: holds ? Infinity : t + len, env, damper, damp: { d0: 1, t0: t, tau: Infinity } });
+    this.voices.set(midi, { gain, osc, sustaining: holds, release: snd.releaseTauS, bend: 0, until: holds ? Infinity : t + len, env, damper, damp: { d0: 1, t0: t, tau: Infinity, to: 1 } });
     if (!holds) this.quietAt = Math.max(this.quietAt, t + len); // holding: counted while held, then from release
   }
 
@@ -396,7 +414,7 @@ export class Synth {
     src.start(t);
     const until = t + Math.min(src.buffer.duration / src.playbackRate.value, faded ? this.sound.fadeS! : Infinity);
     if (faded) src.stop(until);
-    this.voices.set(midi, { gain, osc: src, sustaining: false, release: this.sound.releaseTauS, rate, bend: 0, until, damper, damp: { d0: 1, t0: t, tau: Infinity } });
+    this.voices.set(midi, { gain, osc: src, sustaining: false, release: this.sound.releaseTauS, rate, bend: 0, until, damper, damp: { d0: 1, t0: t, tau: Infinity, to: 1 } });
     this.quietAt = Math.max(this.quietAt, until);
   }
 
