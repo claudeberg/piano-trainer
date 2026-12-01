@@ -206,6 +206,8 @@ export class EditorPanel {
   }
 
   get active(): boolean { return this.editor !== null; }
+  /** A take is in progress (its source is fixed until it stops). */
+  get recording(): boolean { return this.rec !== null; }
   private get ed(): SongEditor { return this.editor!; }
 
   open(song: UserSong, stage: HTMLElement): void {
@@ -560,8 +562,6 @@ export class EditorPanel {
     $('edListen').setAttribute('aria-pressed', String(!!this.listening));
     $<HTMLButtonElement>('edListen').disabled = !!this.rec;
     $('edAdd').setAttribute('aria-pressed', String(this.host.addNotes()));
-    // The source is fixed for a take.
-    for (const b of document.querySelectorAll<HTMLButtonElement>('#edSheet [data-rec]')) b.disabled = !!this.rec;
     $<HTMLInputElement>('edBpm').value = String(ed.song.bpm);
     $<HTMLInputElement>('edBeats').value = String(ed.song.beatsPerBar);
     if (sel.length) {

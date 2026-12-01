@@ -18,7 +18,7 @@
         <span id="songTitle" class="song-title"></span><span id="songHands" class="song-hands song-only"></span><span class="chev" aria-hidden="true">▾</span>
       </button>
       <button id="listen" type="button" class="icon listen" aria-pressed="false" aria-label="Listen to the piano" title="Listen to the piano">🎤<span class="lbl">Listen</span><span id="meter" class="meter" hidden aria-hidden="true"><span id="level" class="level"></span></span></button>
-      <button id="record" type="button" class="icon rec" aria-label="Record" title="Record what you play into a new song">●<span class="lbl">Record</span></button>
+      <button id="record" type="button" class="icon rec" aria-label="Record">●<span class="lbl">Record</span></button>
       <button id="settingsBtn" type="button" class="icon" aria-haspopup="dialog" aria-pressed="false" aria-label="Settings" title="Settings">⚙<span class="lbl">Settings</span></button>
     </header>
 
@@ -30,7 +30,7 @@
       </button>
       <button id="edPlay" type="button" class="icon playbtn" title="Hear the song from the green line (space)"><span class="ic">▶</span><span class="lbl"> Playback</span></button>
       <button id="edListen" type="button" class="icon listen" aria-pressed="false" title="Listen to the piano without recording: heard notes light up, and are added at the green line when Add notes is on">🎤<span class="lbl"> Listen</span></button>
-      <button id="edRec" type="button" class="icon rec" aria-pressed="false" title="Record what you play at the green line (R)"><span class="ic">●</span><span class="lbl"> Record</span></button>
+      <button id="edRec" type="button" class="icon rec" aria-pressed="false" data-key="R"><span class="ic">●</span><span class="lbl"> Record</span></button>
     </header>
 
     <!-- Undo/redo always; then entering notes, or (notes selected) what to do with them. -->
@@ -129,16 +129,17 @@
             </label>
             <div class="sheet-row song-only"><span>Tune to your piano <span id="calib" class="calib"></span></span>
               <span><button id="resetCal" type="button" class="link" hidden>Reset</button> <button id="calibrate" type="button" aria-pressed="false">Calibrate</button></span></div>
-            <div class="sheet-row"><span>Record from</span>
-              <div class="seg" role="radiogroup" aria-label="Record from">
-                <button type="button" data-rec="keys" role="radio" title="Record the on-screen keyboard">Screen</button>
-                <button type="button" data-rec="mic" role="radio" title="Record a real piano through the microphone">Piano</button>
-              </div>
-            </div>
           </div>
         </div>
         <p id="build" class="build"></p>
       </section>
+
+      <!-- What Record records: opens under a Record button on a long press or right-click (recordMenu.ts). -->
+      <div id="recMenu" class="popmenu" role="menu" aria-label="Record from" hidden>
+        <button type="button" role="menuitemradio" data-rec="keys"><span class="ic">⌨︎</span> Screen keys</button>
+        <button type="button" role="menuitemradio" data-rec="mic"><span class="ic">🎤</span> Piano (microphone)</button>
+        <p class="popmenu-note" hidden>Fixed until this take stops</p>
+      </div>
 
       <section id="edSheet" class="sheet editor" role="dialog" aria-label="Song settings" hidden>
         <div class="sheet-head"><h2>Song</h2><button type="button" class="primary" data-close>Done</button></div>
@@ -146,12 +147,6 @@
         <label class="sheet-row"><span>Tempo (BPM)</span><input id="edBpm" type="number" min="20" max="300" step="1" inputmode="numeric" /></label>
         <label class="sheet-row"><span>Beats per bar</span><input id="edBeats" type="number" min="1" max="12" step="1" inputmode="numeric" /></label>
         <label class="sheet-row"><span>Snap</span><select id="edGrid"></select></label>
-        <div class="sheet-row"><span>Record from</span>
-          <div class="seg" role="radiogroup" aria-label="Record from">
-            <button type="button" data-rec="keys" role="radio" title="Record the on-screen keyboard">Screen</button>
-            <button type="button" data-rec="mic" role="radio" title="Record a real piano through the microphone">Piano</button>
-          </div>
-        </div>
         <h3>MIDI</h3>
         <div class="sheet-actions">
           <button id="edImport" type="button">Import MIDI</button>

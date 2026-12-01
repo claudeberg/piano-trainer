@@ -7,6 +7,8 @@ import {
 } from './music/userSongs';
 import { PracticeSession } from './practice';
 import { StreamClock } from './audio/streamClock';
+import { RecordSourceMenu } from './ui/recordMenu';
+import { micDeniedHelpHere } from './ui/micHelp';
 import { Keyboard } from './ui/keyboard';
 import { FallingNotes } from './ui/fallingNotes';
 import { RisingNotes } from './ui/risingNotes';
@@ -46,7 +48,6 @@ const calBtn = $<HTMLButtonElement>('calibrate');
 const recBtn = $<HTMLButtonElement>('record');
 const handBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-hands]')];
 /** Screen | Piano: one choice, shown in the practice header and in the editor. */
-const recSrcBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-rec]')];
 /** Tempo of songs made by recording: the MIDI default, so a beat is 0.5 s. */
 const RECORDING_BPM = 120;
 
@@ -621,7 +622,7 @@ async function ensureMic(): Promise<boolean> {
   } catch (e) {
     const name = (e as DOMException).name;
     showError(name === 'NotAllowedError'
-      ? 'Microphone permission was denied. Allow it in Settings › Safari › Microphone, then reload.'
+      ? micDeniedHelpHere()
       : `Could not start the microphone: ${(e as Error).message}`);
     return false;
   }
@@ -679,8 +680,12 @@ function endFreeListening(): void {
 
 // ---- recording: live in the editor, from the screen keys and the piano ----
 /** Record: a new song opens in the editor and records what is played, on screen or on the piano (Screen | Piano). */
+/** A song Record made from practice, and the song before it: dropped again if the take stays empty. */
+let recordedFrom: { id: string; previous: string } | null = null;
 function record(): void {
-  openEditor(newSongFrom([], RECORDING_BPM));
+  const u = newSongFrom([], RECORDING_BPM);
+  recordedFrom = { id: u.id, previous: song.id };
+  openEditor(u);
   editor.startRecording();
 }
 
@@ -743,6 +748,15 @@ const editor = new EditorPanel({
   },
   closed: (u) => {
     document.body.classList.remove('editing');
+    const take = recordedFrom;
+    recordedFrom = null;
+    if (take?.id === u.id && !u.notes.length) {
+      // Nothing was recorded (no notes, or no microphone): no empty song left behind.
+      userSongs = userSongs.filter((x) => x.id !== u.id);
+      persistSongs();
+      selectSong(findSong(take.previous) ? take.previous : FREE_PLAY.id);
+      return;
+    }
     selectSong(u.id);
   },
   setKeys: (lo, hi) => { shownRange = ''; keyboard.setRange(lo, hi); keyboard.setTargets(new Map()); },
@@ -917,15 +931,15 @@ listenSel.addEventListener('change', () => {
 listenBtn.addEventListener('click', () => void setMode(mode === 'listen' ? 'idle' : 'listen'));
 calBtn.addEventListener('click', () => { openSheet(null); void setMode(mode === 'calibrate' ? 'idle' : 'calibrate'); });
 recBtn.addEventListener('click', record);
-function showRecSource(): void {
-  for (const b of recSrcBtns) b.setAttribute('aria-checked', String(b.dataset.rec === settings.recSource));
-}
-recSrcBtns.forEach((b) => b.addEventListener('click', () => {
-  settings.recSource = b.dataset.rec as RecordSource;
-  saveSettings(settings);
-  showRecSource();
-}));
-showRecSource();
+// Hold Record (or right-click it) to choose what it records.
+const recMenu = new RecordSourceMenu($('recMenu'), {
+  get: () => settings.recSource,
+  // A new choice answers any microphone message shown for the old one.
+  set: (s: RecordSource) => { settings.recSource = s; saveSettings(settings); showError(null); },
+  locked: () => editor.recording,
+});
+recMenu.attach(recBtn);
+recMenu.attach($<HTMLButtonElement>('edRec'));
 keysBtn.addEventListener('click', () => {
   // The range picker sits right above the keys it changes.
   openSheet(null);
