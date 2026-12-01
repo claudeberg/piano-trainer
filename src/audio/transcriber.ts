@@ -1,5 +1,5 @@
-import { NoteDictionary } from './nmf';
-import { LiveTranscriber } from './liveTranscriber';
+import { NoteDictionary } from '../../vendor/piano-listener/src/nmf/nmf';
+import { LiveTranscriber } from '../../vendor/piano-listener/src/nmf/liveTranscriber';
 import type { MidiNote } from '../music/midiFile';
 
 export interface TranscribeOptions {

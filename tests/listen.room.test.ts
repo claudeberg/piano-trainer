@@ -3,7 +3,7 @@
 // the app's own piano played from another device's small speaker into the
 // room (should be heard). Needs `npm run fixtures`.
 import { describe, it, expect, beforeAll } from 'vitest';
-import { SAMPLE_RATE } from '../src/audio/spectrum';
+import { SAMPLE_RATE } from '../vendor/piano-listener/src/nmf/spectrum';
 import { SONGS } from '../src/music/songs';
 import { type Hand } from '../src/music/score';
 import { haveFixtures, SalamanderPiano } from './real';

@@ -1,43 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { fft, Spectrogram, binHz, N_BINS, SAMPLE_RATE, FFT_SIZE, BINS_PER_SEMITONE } from '../src/audio/spectrum';
 import { writeMidi, readMidi } from '../src/music/midiFile';
-import { midiToFreq } from '../src/music/notes';
-
-describe('fft', () => {
-  it('matches a direct DFT', () => {
-    const n = 64;
-    const x = Array.from({ length: n }, (_, i) => Math.sin(i * 0.37) + 0.5 * Math.cos(i * 1.9));
-    const re = Float64Array.from(x), im = new Float64Array(n);
-    fft(re, im);
-    for (let k = 0; k < n; k++) {
-      let r = 0, j = 0;
-      for (let t = 0; t < n; t++) { r += x[t] * Math.cos((2 * Math.PI * k * t) / n); j -= x[t] * Math.sin((2 * Math.PI * k * t) / n); }
-      expect(re[k]).toBeCloseTo(r, 9);
-      expect(im[k]).toBeCloseTo(j, 9);
-    }
-  });
-});
-
-describe('Spectrogram', () => {
-  const sg = new Spectrogram();
-  const sine = (f: number) => Float32Array.from({ length: FFT_SIZE }, (_, i) => Math.sin((2 * Math.PI * f * i) / SAMPLE_RATE));
-  // Peak position error: up to half an FFT bin (2.69 Hz = 0.59 semitone at
-  // D#2, 78 Hz) where the log axis interpolates between FFT bins, plus half a
-  // log bin (1/6 semitone) of quantisation; 1/3 semitone where FFT bins are finer.
-  // Bass notes are identified by their upper partials, so this is by design.
-  it('peaks within the front end resolution with ~unit magnitude for every key C2..C8', () => {
-    for (let m = 36; m <= 108; m++) {
-      const f = midiToFreq(m);
-      const spec = sg.frame(sine(f));
-      let best = 0;
-      for (let b = 1; b < N_BINS; b++) if (spec[b] > spec[best]) best = b;
-      const tol = Math.max(1 / BINS_PER_SEMITONE, 12 * Math.log2(1 + SAMPLE_RATE / FFT_SIZE / 2 / f) + 1 / (2 * BINS_PER_SEMITONE));
-      expect(Math.abs(12 * Math.log2(binHz(best) / f)), `midi ${m}`).toBeLessThanOrEqual(tol);
-      expect(spec[best], `midi ${m}`).toBeGreaterThan(0.8);
-      expect(spec[best], `midi ${m}`).toBeLessThan(1.05);
-    }
-  });
-});
 
 describe('MIDI file', () => {
   it('round-trips notes, including overlapping and repeated keys', () => {

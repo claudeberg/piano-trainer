@@ -1,5 +1,5 @@
 // Room, speaker and noise simulation for listening tests.
-import { SAMPLE_RATE } from '../src/audio/spectrum';
+import { SAMPLE_RATE } from '../vendor/piano-listener/src/nmf/spectrum';
 
 const SR = SAMPLE_RATE;
 export const db = (x: number) => 10 ** (x / 20);

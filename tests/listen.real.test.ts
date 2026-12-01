@@ -3,8 +3,8 @@
 // same Salamander piano, so these numbers are optimistic for other pianos;
 // see the cross-instrument test at the end.
 import { describe, it, expect, beforeAll } from 'vitest';
-import { SAMPLE_RATE } from '../src/audio/spectrum';
-import { StreamResampler } from '../src/audio/resample';
+import { SAMPLE_RATE } from '../vendor/piano-listener/src/nmf/spectrum';
+import { StreamResampler } from '../vendor/piano-listener/src/resample';
 import { parseVoice, type Hand } from '../src/music/score';
 import { SONGS } from '../src/music/songs';
 import { nameToMidi } from '../src/music/notes';
@@ -47,7 +47,7 @@ describe.runIf(haveFixtures)('wait-mode listening on real piano recordings (Sala
     const mic = new SalamanderPiano(48000).render(p.strikes, Math.max(...p.strikes.map((s) => s.until)) + 1);
     const rs = new StreamResampler(48000, SAMPLE_RATE);
     const parts: Float32Array[] = [];
-    for (let i = 0; i < mic.length; i += 128) parts.push(rs.process(mic.subarray(i, i + 128)));
+    for (let i = 0; i < mic.length; i += 128) parts.push(rs.push(mic.subarray(i, i + 128)));
     const r = listen(p.events, both, Float32Array.from(parts.flatMap((x) => [...x])));
     expect({ pos: r.pos, mistakes: r.mistakes }).toEqual({ pos: r.total, mistakes: 0 });
   });

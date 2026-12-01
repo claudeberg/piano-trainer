@@ -10,7 +10,7 @@ import { WaitDriver } from '../src/audio/waitDriver';
 import { PracticeSession } from '../src/practice';
 import { buildSteps, type Hand, type NoteEvent as ScoreEvent } from '../src/music/score';
 import { SONGS } from '../src/music/songs';
-import { SAMPLE_RATE } from '../src/audio/spectrum';
+import { SAMPLE_RATE } from '../vendor/piano-listener/src/nmf/spectrum';
 import { FIXTURES, haveFixtures, decode, readMidiNotes, onsetF1, SalamanderPiano } from './real';
 import { performance } from './listen.helpers';
 import * as H from './listen.room.helpers';

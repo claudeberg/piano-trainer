@@ -1,4 +1,4 @@
-import type { NoteOnset } from './noteDetector';
+import type { NoteOnset } from '../../vendor/piano-listener/src/nmf/noteDetector';
 import type { PracticeSession, PlayResult } from '../practice';
 import type { Timing } from '../timing';
 import { ghostOf } from './neural/ghosts';

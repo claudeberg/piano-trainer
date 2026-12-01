@@ -1,5 +1,5 @@
 // Wait-mode listening helpers shared by the listening tests.
-import { Listener } from '../src/audio/listener';
+import { Listener } from '../vendor/piano-listener/src/nmf/listener';
 import { WaitDriver } from '../src/audio/waitDriver';
 import { PracticeSession } from '../src/practice';
 import { buildSteps, type Hand, type NoteEvent } from '../src/music/score';

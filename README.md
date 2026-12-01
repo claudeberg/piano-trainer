@@ -161,32 +161,19 @@ itself, without the song, and reports a strike about 165 ms after it happens
 
 ### Built-in listener
 
-All signal processing is implemented in this repository (no third-party
-audio or ML code), following published methods:
+The NMF note finder of [piano-listener](https://github.com/claudeberg/piano-listener)
+(`vendor/piano-listener/src/nmf`, a git submodule; how it works and how well
+it transcribes are documented there). This app gives it the keys worth
+listening for and judges what it reports (`src/audio/waitDriver.ts`):
 
-- **Front end** (`src/audio/spectrum.ts`): 22050 Hz, 93 ms Hann FFT every
-  23 ms, mapped to a log-frequency axis (3 bins per semitone, A0–8 kHz).
-- **When** a key is struck: half-wave-rectified spectral flux on a 46 ms
-  window, robust median + 5 MAD threshold (Dixon 2006; Böck et al. 2012).
-- **Which** keys: NMF (β = 0.5 divergence, multiplicative updates) of the
-  *spectral increase* over 70 ms on one template per key plus a noise
-  template. Ringing notes add nothing to the increase; struck and re-struck
-  notes do (attack/decay model, Cheng, Mauch, Benetos & Dixon 2016).
 - **Score-informed**: only notes the song makes plausible (recent, current,
-  next steps and their ±2-semitone neighbours) are modelled (Benetos,
-  Klapuri & Dixon 2012; Cheng, Hu & Saul 2008). A note counts only if it is
-  the strongest within ±2 semitones at that onset.
-- **Silence**: nothing is reported from audio quieter than −56 dBFS (about
-  where the level bar is empty). Notes found without a flux
-  onset (the gain-peak fallback) can credit the expected note but never count
-  as a mistake.
-- **Adaptation**: templates start from real Yamaha C5 recordings (Salamander
-  Grand Piano) and move towards your piano from confirmed notes
-  (score-informed dictionary learning, Ewert, Wang, Müller & Sandler 2016).
-- **Recording the piano**: the same detector on all 88 keys, streamed (a Web
-  Worker) so notes appear while you play; neighbourhood, overtone-ghost and
-  chord-balance rules; note ends from frame-wise NMF. Runs at ~0.44× real time
-  on one 2.3 GHz server core. MIDI writer/reader per SMF 1.0.
+  next steps and their ±2-semitone neighbours) are candidates. A note counts
+  only if it is the strongest within ±2 semitones at that onset.
+- Notes found without a flux onset (the detector's gain-peak fallback) can
+  credit the expected note but never count as a mistake.
+- **Adaptation**: confirmed notes adapt the note finder's templates to your
+  piano (**Calibrate**, and while listening); kept on the device.
+- **Recording the piano** uses its `LiveTranscriber` in a Web Worker.
 
 ### Measured (tests)
 
@@ -207,7 +194,7 @@ Neural listener (`tests/neural.real.test.ts`, same material):
 | App's piano from another device's small speaker across a room: right hand at −20 / −35 dBFS peak, both hands at −25 | all complete, 0 false mistakes |
 | Live CPU cost | 6.1 ms per 32 ms hop on one 2.1 GHz server core (~19 %) |
 
-Built-in listener:
+Built-in listener in wait mode (transcription figures: piano-listener's README):
 
 | | result |
 |---|---|
@@ -215,22 +202,18 @@ Built-in listener:
 | Same at 10× room noise; 48 kHz mic chain | complete, 0 false mistakes |
 | Mistakes rejected: wrong note, missing / semitone-off chord note, held note not re-struck | all |
 | Response after a strike (median) | 163 ms |
-| Recording the piano, onset F1 (songs) | 0.90–0.96 (precision 0.97–1.00) |
-| Recording the piano, Lang Lang Liszt excerpt (other piano, pedal) | 0.29 |
 | Silent room (room noise at −75 / −65 / −55 dBFS) | no notes |
 | App's piano (right hand) from another device's small speaker across a room (−20 / −35 dBFS peak) | completes; 1 / 3 false mistakes |
 | Same, both hands | **fails**: bass notes not heard through a small speaker (stuck at step 8 of 42) |
-| Score-following a real recording (Liszt excerpt, other piano, pedal): notes confirmed / false wrong notes | 111 of 506 (22 %) / 0 |
 | Single keys G#4–C7 of the app's piano from a small speaker across a room | every strike heard (B5 and up were lost until a click rule tuned on synthetic clicks was removed) |
 | Wait mode, app's own synth (offline render), all 7 songs both hands | every step, 0–1 false mistakes; same through a 250 Hz high-pass (small speaker) |
 | Wait mode on a different (synthetic) timbre, uncalibrated | several songs stall: calibrate |
-| Live CPU cost | 2.4 ms per 23 ms frame here (~10 %) |
 
 ### Known limits
 
 - An upper octave struck together with its lower note cannot be told from
   the lower note alone: the app accepts it.
-- Dense pedalled playing transcribes poorly (see Liszt above).
+- Recording dense pedalled playing with the built-in listener is poor (piano-listener's README); the neural listener does much better.
 - Safari on iPad has no Web MIDI, so digital pianos are heard through the
   microphone too.
 
@@ -246,7 +229,6 @@ npm run fixtures   # real-piano test audio (needs ffmpeg for the tests)
 npm test           # unit + real-recording tests
 npm run dev
 npm run build
-npx tsx scripts/build-templates.ts   # rebuild default templates
 ```
 
 Pushing to `main` runs the tests, builds, and force-pushes `dist/` to the
