@@ -134,4 +134,7 @@ export const SONGS: Song[] = SONG_SOURCES.map((s) => {
  * Free play: no notes to follow. Shown first in the song list and the
  * default; what is played rises up the screen (ui/risingNotes.ts).
  */
+/** The children's songs among the songs (the library lists them under Children's songs). */
+export const CHILDREN_SONGS: ReadonlySet<string> = new Set(['mary', 'twinkle', 'frere-jacques', 'jingle-bells']);
+
 export const FREE_PLAY: Song = { id: 'free', title: 'Free play', events: [], barStarts: [], beatsPerBar: 4, bpm: DEFAULT_BPM };

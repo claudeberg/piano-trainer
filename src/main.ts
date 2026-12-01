@@ -1,5 +1,5 @@
 import './style.css';
-import { SONGS, FREE_PLAY, DEFAULT_BPM, type Song } from './music/songs';
+import { SONGS, FREE_PLAY, DEFAULT_BPM, type Song, CHILDREN_SONGS } from './music/songs';
 import { LIBRARY } from './music/library';
 import { buildSteps, type Hand } from './music/score';
 import type { MidiNote } from './music/midiFile';
@@ -132,8 +132,8 @@ const isFree = () => song.id === FREE_PLAY.id;
 function libraryEntries(): LibraryEntry[] {
   const seconds = (x: Song) => (Math.max(0, ...x.events.map((e) => e.start + e.dur)) * 60) / x.bpm;
   return [
-    ...SONGS.map((x): LibraryEntry => ({ id: x.id, title: x.title, group: 'songs', seconds: seconds(x) })),
-    ...LIBRARY.map((x): LibraryEntry => ({ id: x.id, title: x.title, group: 'pieces', by: x.by, work: x.work, style: x.style, level: x.level ?? undefined, seconds: seconds(x) })),
+    ...SONGS.map((x): LibraryEntry => ({ id: x.id, title: x.title, group: 'songs', children: CHILDREN_SONGS.has(x.id), seconds: seconds(x) })),
+    ...LIBRARY.map((x): LibraryEntry => ({ id: x.id, title: x.title, group: 'pieces', by: x.by, work: x.work, style: x.style, children: x.children, level: x.level ?? undefined, seconds: seconds(x) })),
     ...userSongs.map((u): LibraryEntry => { const x = toSong(u); return { id: x.id, title: x.title, group: 'mine', seconds: seconds(x) }; }),
   ];
 }

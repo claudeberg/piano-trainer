@@ -53,10 +53,28 @@ def partial(ly: str) -> Fraction:
     return d * (2 - Fraction(1, 2 ** len(m.group(2))))
 
 
+# Scores already compiled (one score can hold several pieces, each its own MIDI file): score -> folder.
+BUILT: dict[str, Path] = {}
+
+
 def convert(piece: dict, repo: Path, work: Path) -> dict:
     src = repo / piece['ly']
-    # The score's folder, for the files it includes (a score in several files); each piece in its own.
-    work = work / piece['id']
+    key = json.dumps([piece['ly'], piece.get('fixes', [])])
+    if key in BUILT:
+        work = BUILT[key]
+        ly_path = work / src.name
+    else:
+        work = compile_score(piece, src, work / piece['id'])
+        BUILT[key] = work
+        ly_path = work / src.name
+    # The score's text: the main file, then the files beside it it may include (header, notes, tempo).
+    others = sorted(f for f in set(work.glob('*.ly')) | set(work.glob('*.ily')) if f != ly_path)
+    ly = '\n'.join(f.read_text(errors='replace') for f in [ly_path, *others])
+    return read_midi(piece, ly, mido.MidiFile(work / piece['midi']))
+
+
+def compile_score(piece: dict, src: Path, work: Path) -> Path:
+    """The score's folder (for the files it includes) copied to `work`, fixed, updated and compiled."""
     work.mkdir()
     for f in [*src.parent.glob('*.ly'), *src.parent.glob('*.ily')]:
         shutil.copy(f, work / f.name)
@@ -77,10 +95,10 @@ def convert(piece: dict, repo: Path, work: Path) -> dict:
             continue
         sh(str(bin_dir / 'convert-ly'), '-e', *([] if named else [f'--from={version.group(1)}']), str(f))
     sh(str(lilypond.executable()), '-dno-print-pages', '-o', str(work / ly_path.stem), str(ly_path), cwd=work)
-    # The score's text: the main file, then the files beside it it may include (header, notes, tempo).
-    others = sorted(f for f in set(work.glob('*.ly')) | set(work.glob('*.ily')) if f != ly_path)
-    ly = '\n'.join(f.read_text(errors='replace') for f in [ly_path, *others])
-    mid = mido.MidiFile(work / piece['midi'])
+    return work
+
+
+def read_midi(piece: dict, ly: str, mid: mido.MidiFile) -> dict:
 
     tracks = [t for t in mid.tracks if any(m.type == 'note_on' and m.velocity > 0 for m in t)]
     if len(tracks) != 2:
@@ -117,12 +135,13 @@ def convert(piece: dict, repo: Path, work: Path) -> dict:
                 held.setdefault(m.note, []).append(t)
             elif m.type in ('note_off', 'note_on') and m.note in held and held[m.note]:
                 start = held[m.note].pop(0)
-                notes.append([m.note, float(Fraction(start) / unit), float(Fraction(t - start) / unit), hand])
+                notes.append([m.note, start, t - start, hand])  # MIDI ticks: exact (tuplets too)
     notes.sort(key=lambda n: (n[1], n[3], n[0]))
 
     return {
         'id': piece['id'], 'title': piece['title'], 'by': piece['by'], 'work': piece['work'],
         'style': piece['style'],
+        'children': piece.get('children', False),  # written for children (listed under Children's songs and pieces)
         # Henle's level where Henle has graded the piece; null where it has not (no other source is used).
         'level': piece.get('level'), 'levelUrl': piece.get('levelUrl'),
         'beatsPerBar': num,
@@ -134,7 +153,10 @@ def convert(piece: dict, repo: Path, work: Path) -> dict:
             'edition': header(ly, 'source'),
             'license': header(ly, 'license') or header(ly, 'copyright'),
         },
-        'notes': notes,
+        # Compact: MIDI ticks per counted beat, then per note [midi, ticks since the previous note's
+        # start, length in ticks, hand 0 = L / 1 = R], flattened (src/music/library.ts reads it).
+        'ticksPerBeat': float(unit),
+        'notes': [x for i, (m, st, du, h) in enumerate(notes) for x in (m, st - (notes[i - 1][1] if i else 0), du, 0 if h == 'L' else 1)],
     }
 
 
@@ -144,7 +166,7 @@ def main():
         repo = fetch(work)
         lib = [convert(p, repo, work) for p in SPEC['pieces']]
     OUT.write_text(json.dumps({'levelsSource': SPEC['levelsSource'], 'pieces': lib}, ensure_ascii=False, separators=(',', ':')) + '\n')
-    print(f'{OUT.relative_to(ROOT)}: {len(lib)} pieces, {sum(len(p["notes"]) for p in lib)} notes')
+    print(f'{OUT.relative_to(ROOT)}: {len(lib)} pieces, {sum(len(p["notes"]) // 4 for p in lib)} notes')
 
 
 if __name__ == '__main__':

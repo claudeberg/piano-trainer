@@ -51,8 +51,9 @@ starts sound by itself.
   piano when **🎤 Listen** is on. The keys show C3–B4 unless **Keys** sets
   a range.
 - **Song** opens the library. Its start page has Free play, a search (titles,
-  composers, works) and the categories: **Songs**, **Pieces by style**
-  (Classical, Ragtime, March), **Pieces by level** (one page per level, and
+  composers, works) and the categories: **Children's songs** (the
+  children's songs, then the pieces written for children), **Songs**,
+  **Pieces by style** (Exercises, Studies, Classical, Ragtime, March), **Pieces by level** (one page per level, and
   *Not graded*), **Pieces by composer** (one page per composer) and **My songs**.
   Each opens a page of its songs, with **‹** back to the page before; pages
   slide as in iOS navigation. Rows show the composer, work, level and playing time. The library
@@ -62,17 +63,20 @@ starts sound by itself.
     Twinkle Twinkle, Frère Jacques, Ode to Joy, the Jingle Bells chorus,
     the opening of Für Elise) with simple left hands, at normal playing
     tempo (they have no published tempo: typical values, chosen).
-  - **Pieces**: 34 complete piano pieces, both hands as written:
+  - **Pieces**: 88 complete piano pieces, both hands as written:
+    - *Exercises* (finger practice): Hanon's The Virtuoso Pianist nos. 1–10
+      and Czerny's 50 Melodic Exercises Op. 840 nos. 1–10 (not graded).
+    - *Studies*: Burgmüller's 25 Études Op. 100 nos. 1–18 (Henle 1–2).
     - *Classical*, by G. Henle Verlag's level of difficulty (1–9; 1–3 is
-      "easy"): Petzold's Minuets in G major and G minor, Burgmüller Op. 100
-      nos. 1–2 (level 1); Schumann's Album for the Young nos. 1, 2, 3, 5 and
-      Bach's Prelude in C (level 2); Schumann nos. 8 and 10, Clementi's
-      Sonatina Op. 36 no. 1 (1st movement) and Für Elise (level 3); Grieg's
-      Wedding Day at Troldhaugen and Chopin's Minute Waltz (level 6);
-      Mussorgsky's Gnomus, Ballet of the Unhatched Chicks and The Hut on
-      Hen's Legs, and Chopin's Fantaisie-Impromptu (level 7); Grieg's In the
-      Hall of the Mountain King (Grieg's own piano version) and Mussorgsky's
-      Promenade (not graded).
+      "easy"): Petzold's Minuets in G major and G minor (1); Schumann's Album
+      for the Young nos. 1–14, 16 and 18 (2–5); Bach's Prelude in C (2);
+      Clementi's Sonatina Op. 36 no. 1 (1st movement) and Für Elise (3);
+      Schumann's Scenes from Childhood nos. 1–6 (4–5); Grieg's Wedding Day at
+      Troldhaugen and Chopin's Minute Waltz (6); Mussorgsky's Gnomus, Ballet
+      of the Unhatched Chicks and The Hut on Hen's Legs, and Chopin's
+      Fantaisie-Impromptu (7); not graded: Grieg's In the Hall of the
+      Mountain King (his own piano version), Mussorgsky's Promenade and
+      Tchaikovsky's Morning Prayer and Old French Song (Album for the Young).
     - *Ragtime*, Scott Joplin: The Entertainer and Maple Leaf Rag (level 4),
       Sugar Cane, A Breeze from Alabama, Peacherine Rag, Search-Light Rag,
       Pineapple Rag and Sun Flower Slow Drag (with Scott Hayden).
@@ -84,9 +88,13 @@ starts sound by itself.
     the composer gave none: Bach, Petzold, Clementi, Beethoven, Joplin and
     Sousa left words, not numbers); the build checks the tempo played is one
     the score sets. Repeats are played where the score writes them out.
-    Rock'n'roll and swing are not here: those songs are still under
-    copyright. Western (cowboy) songs are, but no score of them for piano
-    with both hands could be found to take the notes from.
+    Pieces written for children (Schumann's Album for the Young and Scenes
+    from Childhood, Tchaikovsky's Album for the Young) are also listed under
+    Children's songs. Rock'n'roll and swing are not here: those songs are
+    still under copyright. Western (cowboy) and other children's songs are
+    free, but no score of them for piano with both hands could be found to
+    take the notes from. Träumerei is left out: its score's tempo changes
+    beat by beat, which one tempo per song cannot follow.
   - **Left / Right / Both** choose the hands; **Speed** (Settings) slows a
     song down for practice.
 - **▶ Play** (in a song) plays the hands shown from the notes at the keys
@@ -341,9 +349,12 @@ a typo in a score, a tempo LilyPond ignored, and old syntax current LilyPond
 rejects). A score in several files is built with the files beside it
 (included ones are updated from the main file's version). The build stops if a score sets no tempo or if the tempo played is
 not one the score sets. Each piece's typesetter, source edition and licence
-are in `library.json`: public domain, or CC BY-SA 2.5/3.0 (the Schumann
-pieces, typeset by Philippe Hézaine, and Sousa's The Washington Post), whose
-note data stays under the same licence.
+are in `library.json`: public domain, CC BY 3.0 (some of the Scenes from
+Childhood), or CC BY-SA 2.5–4.0 (among others the Album for the Young, typeset
+by Philippe Hézaine, Hanon, Mussorgsky and The Washington Post), whose note
+data stays under the same licence. Notes are stored as whole MIDI ticks
+(`ticksPerBeat`; per note the MIDI number, ticks since the previous note,
+length and hand, flattened), which keeps tuplets exact and the file small.
 
 Pushing to `main` runs the tests, builds, and force-pushes `dist/` to the
 `gh-pages` branch, which GitHub Pages serves

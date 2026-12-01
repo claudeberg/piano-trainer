@@ -40,7 +40,7 @@
           "why": "typo: an octave mark after the duration, a syntax error in current LilyPond; the note is F5 (nearest F to the preceding G5), the figure F-D-C-B the bar repeats"
         }
       ],
-      "style": "Classical"
+      "style": "Studies"
     },
     {
       "id": "burgmuller-arabesque",
@@ -51,7 +51,7 @@
       "levelUrl": "https://www.henle.de/25-Etudes-op.-100/HN-1726",
       "ly": "ftp/BurgmullerJFF/O100/25EF-02/25EF-02.ly",
       "midi": "25EF-02.midi",
-      "style": "Classical"
+      "style": "Studies"
     },
     {
       "id": "schumann-melodie",
@@ -62,7 +62,8 @@
       "levelUrl": "https://www.henle.de/en/Album-for-the-Young-op.-68/HN-45",
       "ly": "ftp/SchumannR/O68/schumann-op68-01-melodie/schumann-op68-01-melodie.ly",
       "midi": "schumann-op68-01-melodie.midi",
-      "style": "Classical"
+      "style": "Classical",
+      "children": true
     },
     {
       "id": "schumann-soldatenmarsch",
@@ -73,7 +74,8 @@
       "levelUrl": "https://www.henle.de/en/Album-for-the-Young-op.-68/HN-45",
       "ly": "ftp/SchumannR/O68/schumann-op68-02-marche-militaire/schumann-op68-02-marche-militaire.ly",
       "midi": "schumann-op68-02-marche-militaire.midi",
-      "style": "Classical"
+      "style": "Classical",
+      "children": true
     },
     {
       "id": "schumann-trallerliedchen",
@@ -91,7 +93,8 @@
           "to": "\\context { \\Score\n\ttempoWholesPerMinute",
           "why": "the tempo was set in a \\context without a context name, so LilyPond ignored it and played quarter = 60; the score's tempo is quarter = 70"
         }
-      ]
+      ],
+      "children": true
     },
     {
       "id": "schumann-stuckchen",
@@ -102,7 +105,8 @@
       "levelUrl": "https://www.henle.de/en/Album-for-the-Young-op.-68/HN-45",
       "ly": "ftp/SchumannR/O68/schumann-op68-05-petite-piece/schumann-op68-05-petite-piece.ly",
       "midi": "schumann-op68-05-petite-piece.midi",
-      "style": "Classical"
+      "style": "Classical",
+      "children": true
     },
     {
       "id": "bach-prelude-c",
@@ -124,7 +128,8 @@
       "levelUrl": "https://www.henle.de/en/Album-for-the-Young-op.-68/HN-45",
       "ly": "ftp/SchumannR/O68/schumann-op68-08-cavalier-sauvage/schumann-op68-08-cavalier-sauvage.ly",
       "midi": "schumann-op68-08-cavalier-sauvage.midi",
-      "style": "Classical"
+      "style": "Classical",
+      "children": true
     },
     {
       "id": "schumann-frohlicher-landmann",
@@ -135,7 +140,8 @@
       "levelUrl": "https://www.henle.de/en/Album-for-the-Young-op.-68/HN-45",
       "ly": "ftp/SchumannR/O68/schumann-op68-10-gai-laboureur/schumann-op68-10-gai-laboureur.ly",
       "midi": "schumann-op68-10-gai-laboureur.midi",
-      "style": "Classical"
+      "style": "Classical",
+      "children": true
     },
     {
       "id": "clementi-sonatina-1",
@@ -407,7 +413,576 @@
       "work": "Album for the Young, Op. 39 No. 5",
       "style": "March",
       "ly": "ftp/TchaikovskyPI/O39/05MarchOfTheWoodenSoldiers/05MarchOfTheWoodenSoldiers.ly",
-      "midi": "05MarchOfTheWoodenSoldiers.midi"
+      "midi": "05MarchOfTheWoodenSoldiers.midi",
+      "children": true
+    },
+    {
+      "id": "burgmuller-03",
+      "title": "Pastoral",
+      "by": "Friedrich Burgmüller",
+      "work": "Op. 100 No. 3",
+      "style": "Studies",
+      "level": 1,
+      "levelUrl": "https://www.henle.de/25-Etudes-op.-100/HN-1726",
+      "ly": "ftp/BurgmullerJFF/O100/25EF-03/25EF-03.ly",
+      "midi": "25EF-03.midi"
+    },
+    {
+      "id": "burgmuller-04",
+      "title": "The Little Gathering",
+      "by": "Friedrich Burgmüller",
+      "work": "Op. 100 No. 4",
+      "style": "Studies",
+      "level": 2,
+      "levelUrl": "https://www.henle.de/25-Etudes-op.-100/HN-1726",
+      "ly": "ftp/BurgmullerJFF/O100/25EF-04/25EF-04.ly",
+      "midi": "25EF-04.midi"
+    },
+    {
+      "id": "burgmuller-05",
+      "title": "Innocence",
+      "by": "Friedrich Burgmüller",
+      "work": "Op. 100 No. 5",
+      "style": "Studies",
+      "level": 1,
+      "levelUrl": "https://www.henle.de/25-Etudes-op.-100/HN-1726",
+      "ly": "ftp/BurgmullerJFF/O100/25EF-05/25EF-05.ly",
+      "midi": "25EF-05.midi"
+    },
+    {
+      "id": "burgmuller-06",
+      "title": "Making Progress",
+      "by": "Friedrich Burgmüller",
+      "work": "Op. 100 No. 6",
+      "style": "Studies",
+      "level": 2,
+      "levelUrl": "https://www.henle.de/25-Etudes-op.-100/HN-1726",
+      "ly": "ftp/BurgmullerJFF/O100/25EF-06/25EF-06.ly",
+      "midi": "25EF-06.midi"
+    },
+    {
+      "id": "burgmuller-07",
+      "title": "The Clear Stream",
+      "by": "Friedrich Burgmüller",
+      "work": "Op. 100 No. 7",
+      "style": "Studies",
+      "level": 2,
+      "levelUrl": "https://www.henle.de/25-Etudes-op.-100/HN-1726",
+      "ly": "ftp/BurgmullerJFF/O100/25EF-07/25EF-07.ly",
+      "midi": "25EF-07.midi"
+    },
+    {
+      "id": "burgmuller-08",
+      "title": "The Graceful One",
+      "by": "Friedrich Burgmüller",
+      "work": "Op. 100 No. 8",
+      "style": "Studies",
+      "level": 2,
+      "levelUrl": "https://www.henle.de/25-Etudes-op.-100/HN-1726",
+      "ly": "ftp/BurgmullerJFF/O100/25EF-08/25EF-08.ly",
+      "midi": "25EF-08.midi"
+    },
+    {
+      "id": "burgmuller-09",
+      "title": "The Hunt",
+      "by": "Friedrich Burgmüller",
+      "work": "Op. 100 No. 9",
+      "style": "Studies",
+      "level": 2,
+      "levelUrl": "https://www.henle.de/25-Etudes-op.-100/HN-1726",
+      "ly": "ftp/BurgmullerJFF/O100/25EF-09/25EF-09.ly",
+      "midi": "25EF-09.midi"
+    },
+    {
+      "id": "burgmuller-10",
+      "title": "A Tender Flower",
+      "by": "Friedrich Burgmüller",
+      "work": "Op. 100 No. 10",
+      "style": "Studies",
+      "level": 2,
+      "levelUrl": "https://www.henle.de/25-Etudes-op.-100/HN-1726",
+      "ly": "ftp/BurgmullerJFF/O100/25EF-10/25EF-10.ly",
+      "midi": "25EF-10.midi"
+    },
+    {
+      "id": "burgmuller-11",
+      "title": "The Wagtail",
+      "by": "Friedrich Burgmüller",
+      "work": "Op. 100 No. 11",
+      "style": "Studies",
+      "level": 2,
+      "levelUrl": "https://www.henle.de/25-Etudes-op.-100/HN-1726",
+      "ly": "ftp/BurgmullerJFF/O100/25EF-11/25EF-11.ly",
+      "midi": "25EF-11.midi"
+    },
+    {
+      "id": "burgmuller-12",
+      "title": "The Farewell",
+      "by": "Friedrich Burgmüller",
+      "work": "Op. 100 No. 12",
+      "style": "Studies",
+      "level": 2,
+      "levelUrl": "https://www.henle.de/25-Etudes-op.-100/HN-1726",
+      "ly": "ftp/BurgmullerJFF/O100/25EF-12/25EF-12.ly",
+      "midi": "25EF-12.midi"
+    },
+    {
+      "id": "burgmuller-13",
+      "title": "Consolation",
+      "by": "Friedrich Burgmüller",
+      "work": "Op. 100 No. 13",
+      "style": "Studies",
+      "level": 2,
+      "levelUrl": "https://www.henle.de/25-Etudes-op.-100/HN-1726",
+      "ly": "ftp/BurgmullerJFF/O100/25EF-13/25EF-13.ly",
+      "midi": "25EF-13.midi"
+    },
+    {
+      "id": "burgmuller-14",
+      "title": "Styrian Dance",
+      "by": "Friedrich Burgmüller",
+      "work": "Op. 100 No. 14",
+      "style": "Studies",
+      "level": 2,
+      "levelUrl": "https://www.henle.de/25-Etudes-op.-100/HN-1726",
+      "ly": "ftp/BurgmullerJFF/O100/25EF-14/25EF-14.ly",
+      "midi": "25EF-14.midi"
+    },
+    {
+      "id": "burgmuller-15",
+      "title": "Ballade",
+      "by": "Friedrich Burgmüller",
+      "work": "Op. 100 No. 15",
+      "style": "Studies",
+      "level": 2,
+      "levelUrl": "https://www.henle.de/25-Etudes-op.-100/HN-1726",
+      "ly": "ftp/BurgmullerJFF/O100/25EF-15/25EF-15.ly",
+      "midi": "25EF-15.midi"
+    },
+    {
+      "id": "burgmuller-16",
+      "title": "Soft Complaint",
+      "by": "Friedrich Burgmüller",
+      "work": "Op. 100 No. 16",
+      "style": "Studies",
+      "level": 1,
+      "levelUrl": "https://www.henle.de/25-Etudes-op.-100/HN-1726",
+      "ly": "ftp/BurgmullerJFF/O100/25EF-16/25EF-16.ly",
+      "midi": "25EF-16.midi"
+    },
+    {
+      "id": "burgmuller-17",
+      "title": "Chatterbox",
+      "by": "Friedrich Burgmüller",
+      "work": "Op. 100 No. 17",
+      "style": "Studies",
+      "level": 2,
+      "levelUrl": "https://www.henle.de/25-Etudes-op.-100/HN-1726",
+      "ly": "ftp/BurgmullerJFF/O100/25EF-17/25EF-17.ly",
+      "midi": "25EF-17.midi"
+    },
+    {
+      "id": "burgmuller-18",
+      "title": "Anxiety",
+      "by": "Friedrich Burgmüller",
+      "work": "Op. 100 No. 18",
+      "style": "Studies",
+      "level": 2,
+      "levelUrl": "https://www.henle.de/25-Etudes-op.-100/HN-1726",
+      "ly": "ftp/BurgmullerJFF/O100/25EF-18/25EF-18.ly",
+      "midi": "25EF-18.midi"
+    },
+    {
+      "id": "czerny-840-01",
+      "title": "Melodic Exercise No. 1",
+      "by": "Carl Czerny",
+      "work": "50 Melodic Exercises, Op. 840 No. 1",
+      "style": "Exercises",
+      "ly": "ftp/CzernyC/O840/op840-1/op840-1-lys/czerny-op840-1.ly",
+      "midi": "czerny-op840-1.midi"
+    },
+    {
+      "id": "czerny-840-02",
+      "title": "Melodic Exercise No. 2",
+      "by": "Carl Czerny",
+      "work": "50 Melodic Exercises, Op. 840 No. 2",
+      "style": "Exercises",
+      "ly": "ftp/CzernyC/O840/op840-2/op840-2-lys/czerny-op840-2.ly",
+      "midi": "czerny-op840-2.midi"
+    },
+    {
+      "id": "czerny-840-03",
+      "title": "Melodic Exercise No. 3",
+      "by": "Carl Czerny",
+      "work": "50 Melodic Exercises, Op. 840 No. 3",
+      "style": "Exercises",
+      "ly": "ftp/CzernyC/O840/op840-3/op840-3-lys/czerny-op840-3.ly",
+      "midi": "czerny-op840-3.midi"
+    },
+    {
+      "id": "czerny-840-04",
+      "title": "Melodic Exercise No. 4",
+      "by": "Carl Czerny",
+      "work": "50 Melodic Exercises, Op. 840 No. 4",
+      "style": "Exercises",
+      "ly": "ftp/CzernyC/O840/op840-4/op840-4-lys/czerny-op840-4.ly",
+      "midi": "czerny-op840-4.midi"
+    },
+    {
+      "id": "czerny-840-05",
+      "title": "Melodic Exercise No. 5",
+      "by": "Carl Czerny",
+      "work": "50 Melodic Exercises, Op. 840 No. 5",
+      "style": "Exercises",
+      "ly": "ftp/CzernyC/O840/op840-5/op840-5-lys/czerny-op840-5.ly",
+      "midi": "czerny-op840-5.midi"
+    },
+    {
+      "id": "czerny-840-06",
+      "title": "Melodic Exercise No. 6",
+      "by": "Carl Czerny",
+      "work": "50 Melodic Exercises, Op. 840 No. 6",
+      "style": "Exercises",
+      "ly": "ftp/CzernyC/O840/op840-6/op840-6-lys/czerny-op840-6.ly",
+      "midi": "czerny-op840-6.midi"
+    },
+    {
+      "id": "czerny-840-07",
+      "title": "Melodic Exercise No. 7",
+      "by": "Carl Czerny",
+      "work": "50 Melodic Exercises, Op. 840 No. 7",
+      "style": "Exercises",
+      "ly": "ftp/CzernyC/O840/op840-7/op840-7-lys/czerny-op840-7.ly",
+      "midi": "czerny-op840-7.midi"
+    },
+    {
+      "id": "czerny-840-08",
+      "title": "Melodic Exercise No. 8",
+      "by": "Carl Czerny",
+      "work": "50 Melodic Exercises, Op. 840 No. 8",
+      "style": "Exercises",
+      "ly": "ftp/CzernyC/O840/op840-8/op840-8-lys/czerny-op840-8.ly",
+      "midi": "czerny-op840-8.midi"
+    },
+    {
+      "id": "czerny-840-09",
+      "title": "Melodic Exercise No. 9",
+      "by": "Carl Czerny",
+      "work": "50 Melodic Exercises, Op. 840 No. 9",
+      "style": "Exercises",
+      "ly": "ftp/CzernyC/O840/op840-9/op840-9-lys/czerny-op840-9.ly",
+      "midi": "czerny-op840-9.midi"
+    },
+    {
+      "id": "czerny-840-10",
+      "title": "Melodic Exercise No. 10",
+      "by": "Carl Czerny",
+      "work": "50 Melodic Exercises, Op. 840 No. 10",
+      "style": "Exercises",
+      "ly": "ftp/CzernyC/O840/op840-10/op840-10-lys/czerny-op840-10.ly",
+      "midi": "czerny-op840-10.midi"
+    },
+    {
+      "id": "hanon-01",
+      "title": "Exercise No. 1",
+      "by": "Charles-Louis Hanon",
+      "work": "The Virtuoso Pianist, Part I",
+      "style": "Exercises",
+      "ly": "ftp/HanonCL/virtuoso-pianist-pt1/virtuoso-pianist-pt1-lys/hanon-book-midi.ly",
+      "midi": "hanon01.midi"
+    },
+    {
+      "id": "hanon-02",
+      "title": "Exercise No. 2",
+      "by": "Charles-Louis Hanon",
+      "work": "The Virtuoso Pianist, Part I",
+      "style": "Exercises",
+      "ly": "ftp/HanonCL/virtuoso-pianist-pt1/virtuoso-pianist-pt1-lys/hanon-book-midi.ly",
+      "midi": "hanon02.midi"
+    },
+    {
+      "id": "hanon-03",
+      "title": "Exercise No. 3",
+      "by": "Charles-Louis Hanon",
+      "work": "The Virtuoso Pianist, Part I",
+      "style": "Exercises",
+      "ly": "ftp/HanonCL/virtuoso-pianist-pt1/virtuoso-pianist-pt1-lys/hanon-book-midi.ly",
+      "midi": "hanon03.midi"
+    },
+    {
+      "id": "hanon-04",
+      "title": "Exercise No. 4",
+      "by": "Charles-Louis Hanon",
+      "work": "The Virtuoso Pianist, Part I",
+      "style": "Exercises",
+      "ly": "ftp/HanonCL/virtuoso-pianist-pt1/virtuoso-pianist-pt1-lys/hanon-book-midi.ly",
+      "midi": "hanon04.midi"
+    },
+    {
+      "id": "hanon-05",
+      "title": "Exercise No. 5",
+      "by": "Charles-Louis Hanon",
+      "work": "The Virtuoso Pianist, Part I",
+      "style": "Exercises",
+      "ly": "ftp/HanonCL/virtuoso-pianist-pt1/virtuoso-pianist-pt1-lys/hanon-book-midi.ly",
+      "midi": "hanon05.midi"
+    },
+    {
+      "id": "hanon-06",
+      "title": "Exercise No. 6",
+      "by": "Charles-Louis Hanon",
+      "work": "The Virtuoso Pianist, Part I",
+      "style": "Exercises",
+      "ly": "ftp/HanonCL/virtuoso-pianist-pt1/virtuoso-pianist-pt1-lys/hanon-book-midi.ly",
+      "midi": "hanon06.midi"
+    },
+    {
+      "id": "hanon-07",
+      "title": "Exercise No. 7",
+      "by": "Charles-Louis Hanon",
+      "work": "The Virtuoso Pianist, Part I",
+      "style": "Exercises",
+      "ly": "ftp/HanonCL/virtuoso-pianist-pt1/virtuoso-pianist-pt1-lys/hanon-book-midi.ly",
+      "midi": "hanon07.midi"
+    },
+    {
+      "id": "hanon-08",
+      "title": "Exercise No. 8",
+      "by": "Charles-Louis Hanon",
+      "work": "The Virtuoso Pianist, Part I",
+      "style": "Exercises",
+      "ly": "ftp/HanonCL/virtuoso-pianist-pt1/virtuoso-pianist-pt1-lys/hanon-book-midi.ly",
+      "midi": "hanon08.midi"
+    },
+    {
+      "id": "hanon-09",
+      "title": "Exercise No. 9",
+      "by": "Charles-Louis Hanon",
+      "work": "The Virtuoso Pianist, Part I",
+      "style": "Exercises",
+      "ly": "ftp/HanonCL/virtuoso-pianist-pt1/virtuoso-pianist-pt1-lys/hanon-book-midi.ly",
+      "midi": "hanon09.midi"
+    },
+    {
+      "id": "hanon-10",
+      "title": "Exercise No. 10",
+      "by": "Charles-Louis Hanon",
+      "work": "The Virtuoso Pianist, Part I",
+      "style": "Exercises",
+      "ly": "ftp/HanonCL/virtuoso-pianist-pt1/virtuoso-pianist-pt1-lys/hanon-book-midi.ly",
+      "midi": "hanon10.midi"
+    },
+    {
+      "id": "schumann-op68-04",
+      "title": "A Chorale",
+      "by": "Robert Schumann",
+      "work": "Album for the Young, Op. 68 No. 4",
+      "style": "Classical",
+      "children": true,
+      "level": 3,
+      "levelUrl": "https://www.henle.de/en/Album-for-the-Young-op.-68/HN-45",
+      "ly": "ftp/SchumannR/O68/schumann-op68-04-choral/schumann-op68-04-choral.ly",
+      "midi": "schumann-op68-04-choral.midi"
+    },
+    {
+      "id": "schumann-op68-06",
+      "title": "Poor Orphan",
+      "by": "Robert Schumann",
+      "work": "Album for the Young, Op. 68 No. 6",
+      "style": "Classical",
+      "children": true,
+      "level": 3,
+      "levelUrl": "https://www.henle.de/en/Album-for-the-Young-op.-68/HN-45",
+      "ly": "ftp/SchumannR/O68/schumann-op68-06-pauvre-orpheline/schumann-op68-06-pauvre-orpheline.ly",
+      "midi": "schumann-op68-06-pauvre-orpheline.midi"
+    },
+    {
+      "id": "schumann-op68-07",
+      "title": "Hunting Song",
+      "by": "Robert Schumann",
+      "work": "Album for the Young, Op. 68 No. 7",
+      "style": "Classical",
+      "children": true,
+      "level": 3,
+      "levelUrl": "https://www.henle.de/en/Album-for-the-Young-op.-68/HN-45",
+      "ly": "ftp/SchumannR/O68/schumann-op68-07-chanson-du-chasseur/schumann-op68-07-chanson-du-chasseur.ly",
+      "midi": "schumann-op68-07-chanson-du-chasseur.midi"
+    },
+    {
+      "id": "schumann-op68-09",
+      "title": "Little Folk Song",
+      "by": "Robert Schumann",
+      "work": "Album for the Young, Op. 68 No. 9",
+      "style": "Classical",
+      "children": true,
+      "level": 3,
+      "levelUrl": "https://www.henle.de/en/Album-for-the-Young-op.-68/HN-45",
+      "ly": "ftp/SchumannR/O68/schumann-op68-09-chanson-populaire/schumann-op68-09-chanson-populaire.ly",
+      "midi": "schumann-op68-09-chanson-populaire.midi"
+    },
+    {
+      "id": "schumann-op68-11",
+      "title": "Sicilienne",
+      "by": "Robert Schumann",
+      "work": "Album for the Young, Op. 68 No. 11",
+      "style": "Classical",
+      "children": true,
+      "level": 3,
+      "levelUrl": "https://www.henle.de/en/Album-for-the-Young-op.-68/HN-45",
+      "ly": "ftp/SchumannR/O68/schumann-op68-11-sicilienne/schumann-op68-11-sicilienne.ly",
+      "midi": "schumann-op68-11-sicilienne.midi"
+    },
+    {
+      "id": "schumann-op68-12",
+      "title": "Knecht Ruprecht",
+      "by": "Robert Schumann",
+      "work": "Album for the Young, Op. 68 No. 12",
+      "style": "Classical",
+      "children": true,
+      "level": 4,
+      "levelUrl": "https://www.henle.de/en/Album-for-the-Young-op.-68/HN-45",
+      "ly": "ftp/SchumannR/O68/schumann-op68-12-Pere-Fouettard/schumann-op68-12-Pere-Fouettard.ly",
+      "midi": "schumann-op68-12-Pere-Fouettard.midi"
+    },
+    {
+      "id": "schumann-op68-13",
+      "title": "May, Sweet May",
+      "by": "Robert Schumann",
+      "work": "Album for the Young, Op. 68 No. 13",
+      "style": "Classical",
+      "children": true,
+      "level": 5,
+      "levelUrl": "https://www.henle.de/en/Album-for-the-Young-op.-68/HN-45",
+      "ly": "ftp/SchumannR/O68/schumann-op68-13-Mai-cher-Mai/schumann-op68-13-Mai-cher-Mai.ly",
+      "midi": "schumann-op68-13-Mai-cher-Mai.midi"
+    },
+    {
+      "id": "schumann-op68-14",
+      "title": "Little Study",
+      "by": "Robert Schumann",
+      "work": "Album for the Young, Op. 68 No. 14",
+      "style": "Classical",
+      "children": true,
+      "level": 3,
+      "levelUrl": "https://www.henle.de/en/Album-for-the-Young-op.-68/HN-45",
+      "ly": "ftp/SchumannR/O68/schumann-op68-14-petite-etude/schumann-op68-14-petite-etude.ly",
+      "midi": "schumann-op68-14-petite-etude.midi"
+    },
+    {
+      "id": "schumann-op68-16",
+      "title": "First Loss",
+      "by": "Robert Schumann",
+      "work": "Album for the Young, Op. 68 No. 16",
+      "style": "Classical",
+      "children": true,
+      "level": 4,
+      "levelUrl": "https://www.henle.de/en/Album-for-the-Young-op.-68/HN-45",
+      "ly": "ftp/SchumannR/O68/schumann-op68-16-premier-chagrin/schumann-op68-16-premier-chagrin.ly",
+      "midi": "schumann-op68-16-premier-chagrin.midi"
+    },
+    {
+      "id": "schumann-op68-18",
+      "title": "Reaper's Song",
+      "by": "Robert Schumann",
+      "work": "Album for the Young, Op. 68 No. 18",
+      "style": "Classical",
+      "children": true,
+      "level": 4,
+      "levelUrl": "https://www.henle.de/en/Album-for-the-Young-op.-68/HN-45",
+      "ly": "ftp/SchumannR/O68/schumann-op68-18-moissonneurs/schumann-op68-18-moissonneurs.ly",
+      "midi": "schumann-op68-18-moissonneurs.midi"
+    },
+    {
+      "id": "schumann-op15-01",
+      "title": "Of Foreign Lands and Peoples",
+      "by": "Robert Schumann",
+      "work": "Scenes from Childhood, Op. 15 No. 1",
+      "style": "Classical",
+      "children": true,
+      "level": 4,
+      "levelUrl": "https://www.henle.de/jp/Scenes-from-Childhood-op.-15/HN-44",
+      "ly": "ftp/SchumannR/O15/SchumannOp15No01/SchumannOp15No01.ly",
+      "midi": "SchumannOp15No01.midi"
+    },
+    {
+      "id": "schumann-op15-02",
+      "title": "A Curious Story",
+      "by": "Robert Schumann",
+      "work": "Scenes from Childhood, Op. 15 No. 2",
+      "style": "Classical",
+      "children": true,
+      "level": 4,
+      "levelUrl": "https://www.henle.de/jp/Scenes-from-Childhood-op.-15/HN-44",
+      "ly": "ftp/SchumannR/O15/SchumannOp15No02/SchumannOp15No02.ly",
+      "midi": "SchumannOp15No02.midi"
+    },
+    {
+      "id": "schumann-op15-03",
+      "title": "Blind Man's Buff",
+      "by": "Robert Schumann",
+      "work": "Scenes from Childhood, Op. 15 No. 3",
+      "style": "Classical",
+      "children": true,
+      "level": 5,
+      "levelUrl": "https://www.henle.de/jp/Scenes-from-Childhood-op.-15/HN-44",
+      "ly": "ftp/SchumannR/O15/SchumannOp15No03/SchumannOp15No03.ly",
+      "midi": "SchumannOp15No03.midi"
+    },
+    {
+      "id": "schumann-op15-04",
+      "title": "Pleading Child",
+      "by": "Robert Schumann",
+      "work": "Scenes from Childhood, Op. 15 No. 4",
+      "style": "Classical",
+      "children": true,
+      "level": 4,
+      "levelUrl": "https://www.henle.de/jp/Scenes-from-Childhood-op.-15/HN-44",
+      "ly": "ftp/SchumannR/O15/SchumannOp15No04/SchumannOp15No04.ly",
+      "midi": "SchumannOp15No04.midi"
+    },
+    {
+      "id": "schumann-op15-05",
+      "title": "Happy Enough",
+      "by": "Robert Schumann",
+      "work": "Scenes from Childhood, Op. 15 No. 5",
+      "style": "Classical",
+      "children": true,
+      "level": 5,
+      "levelUrl": "https://www.henle.de/jp/Scenes-from-Childhood-op.-15/HN-44",
+      "ly": "ftp/SchumannR/O15/SchumannOp15No05/SchumannOp15No05.ly",
+      "midi": "SchumannOp15No05.midi"
+    },
+    {
+      "id": "schumann-op15-06",
+      "title": "An Important Event",
+      "by": "Robert Schumann",
+      "work": "Scenes from Childhood, Op. 15 No. 6",
+      "style": "Classical",
+      "children": true,
+      "level": 4,
+      "levelUrl": "https://www.henle.de/jp/Scenes-from-Childhood-op.-15/HN-44",
+      "ly": "ftp/SchumannR/O15/SchumannOp15No06/SchumannOp15No06.ly",
+      "midi": "SchumannOp15No06.midi"
+    },
+    {
+      "id": "tchaikovsky-morning-prayer",
+      "title": "Morning Prayer",
+      "by": "Pyotr Ilyich Tchaikovsky",
+      "work": "Album for the Young, Op. 39 No. 1",
+      "style": "Classical",
+      "children": true,
+      "ly": "ftp/TchaikovskyPI/O39/01MorningPrayer/01MorningPrayer.ly",
+      "midi": "01MorningPrayer.midi"
+    },
+    {
+      "id": "tchaikovsky-old-french-song",
+      "title": "Old French Song",
+      "by": "Pyotr Ilyich Tchaikovsky",
+      "work": "Album for the Young, Op. 39 No. 16",
+      "style": "Classical",
+      "children": true,
+      "ly": "ftp/TchaikovskyPI/O39/16OldFrenchSong/16OldFrenchSong.ly",
+      "midi": "16OldFrenchSong.midi"
     }
   ]
 }

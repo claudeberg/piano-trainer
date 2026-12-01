@@ -11,6 +11,8 @@ export interface LibraryEntry {
   work?: string;
   style?: string;
   level?: number;
+  /** A children's song, or a piece written for children. */
+  children?: boolean;
   /** Playing time at the song's tempo. */
   seconds: number;
 }
@@ -18,6 +20,7 @@ export interface LibraryEntry {
 /** A page of the library: the start page, a category, or search results. */
 type Page =
   | { kind: 'home' }
+  | { kind: 'children' }
   | { kind: 'songs' }
   | { kind: 'levels' }
   /** level 0: the pieces Henle has not graded. */
@@ -40,7 +43,7 @@ export function duration(seconds: number): string {
 const gradedLevels = (list: readonly LibraryEntry[]) =>
   [...new Set(list.flatMap((e) => (e.level ? [e.level] : [])))].sort((a, b) => a - b);
 /** Styles in the order the app lists them (classical first), then any other. */
-const STYLE_ORDER = ['Classical', 'Ragtime', 'March'];
+const STYLE_ORDER = ['Exercises', 'Studies', 'Classical', 'Ragtime', 'March'];
 const styles = (list: readonly LibraryEntry[]) =>
   [...new Set(list.map((e) => e.style!))].sort((a, b) => (STYLE_ORDER.indexOf(a) + 1 || 99) - (STYLE_ORDER.indexOf(b) + 1 || 99));
 /** Easiest first; not graded last. */
@@ -52,7 +55,7 @@ const surname = (by: string) => by.split(' ').at(-1) ?? by;
 
 /**
  * The song library: a start page with Free play (in practice), search and the
- * categories (Songs, Pieces by style, level and composer, My songs); each opens
+ * categories (Children's songs, Songs, Pieces by style, level and composer, My songs); each opens
  * a page of its songs, with a back button to where it was opened from. A page
  * opened slides in over the one it came from (back: the other way), and the
  * library's height follows. The current song is marked, and so is the way to it.
@@ -101,7 +104,8 @@ export class SongLibraryView {
     this.search.value = '';
     const e = this.entries().find((x) => x.id === current);
     this.stack = [{ kind: 'home' }];
-    if (e?.group === 'songs') this.stack.push({ kind: 'songs' });
+    if (e?.children) this.stack.push({ kind: 'children' });
+    else if (e?.group === 'songs') this.stack.push({ kind: 'songs' });
     else if (e?.group === 'mine') this.stack.push({ kind: 'mine' });
     else if (e?.group === 'pieces') this.stack.push({ kind: 'styles' }, { kind: 'style', style: e.style! });
     this.draw();
@@ -129,6 +133,7 @@ export class SongLibraryView {
   private title(p: Page): string {
     switch (p.kind) {
       case 'home': return 'Library';
+      case 'children': return "Children's songs and pieces";
       case 'songs': return 'Songs';
       case 'levels': return 'Pieces by level';
       case 'level': return p.level ? `Level ${p.level} · ${LEVEL_WORD(p.level)}` : 'Not graded';
@@ -143,6 +148,7 @@ export class SongLibraryView {
   /** A page's name on the back button. */
   private shortTitle(p: Page): string {
     switch (p.kind) {
+      case 'children': return 'Children';
       case 'levels': return 'Levels';
       case 'level': return p.level ? `Level ${p.level}` : 'Not graded';
       case 'styles': return 'Styles';
@@ -185,11 +191,20 @@ export class SongLibraryView {
       const mine = all.filter((e) => e.group === 'mine');
       const levels = gradedLevels(pieces);
       const composers = new Set(pieces.map((e) => e.by));
+      const kids = all.filter((e) => e.children);
+      const kidSongs = kids.filter((e) => e.group === 'songs').length;
+      rows.push(this.navRow("Children's songs", `${count(kidSongs, 'song')} and ${count(kids.length - kidSongs, 'piece')} for children`, { kind: 'children' }, kids));
       rows.push(this.navRow('Songs', `${songs.length} short songs to start with`, { kind: 'songs' }, songs));
       rows.push(this.navRow('Pieces by style', styles(pieces).join(', '), { kind: 'styles' }, pieces));
       rows.push(this.navRow('Pieces by level', `${pieces.length} complete pieces, levels ${levels[0]}–${levels.at(-1)}`, { kind: 'levels' }, pieces));
       rows.push(this.navRow('Pieces by composer', `${composers.size} composers`, { kind: 'composers' }, pieces));
       rows.push(this.navRow('My songs', mine.length ? `${mine.length} song${mine.length === 1 ? '' : 's'}` : 'None yet: make one in the editor', { kind: 'mine' }, mine));
+    } else if (p.kind === 'children') {
+      const kids = all.filter((e) => e.children);
+      rows.push(this.heading('Songs'));
+      for (const e of kids.filter((x) => x.group === 'songs')) rows.push(this.songRow(e, this.detail(e, false)));
+      rows.push(this.heading('Pieces written for children'));
+      for (const e of byLevel(kids.filter((x) => x.group === 'pieces'))) rows.push(this.songRow(e, this.detail(e, true)));
     } else if (p.kind === 'songs' || p.kind === 'mine') {
       const list = all.filter((e) => e.group === p.kind);
       if (!list.length) rows.push(this.note('None yet: open the editor to make or import one'));
@@ -265,6 +280,10 @@ export class SongLibraryView {
     if (detail) n.append(Object.assign(document.createElement('small'), { textContent: detail }));
     r.append(n);
     return r;
+  }
+
+  private heading(text: string): HTMLElement {
+    return Object.assign(document.createElement('h4'), { className: 'lib-sub', textContent: text });
   }
 
   private note(text: string): HTMLElement {

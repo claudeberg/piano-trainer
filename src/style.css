@@ -467,6 +467,7 @@ button.primary { background: var(--right); border-color: var(--right); }
 /* A page with the current song in it: a dot before its name. */
 .lib-row.has-current .lib-name > span::before { content: '●'; color: var(--right); font-size: 10px; vertical-align: middle; margin-right: 6px; }
 .lib-note { color: var(--muted); font-size: 13px; margin: 10px 4px; }
+.lib-sub { margin: 14px 4px 2px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
 .sheet-cols { display: grid; grid-template-columns: 1fr; gap: 0 32px; }
 /* On/off switches. */
 input.switch { appearance: none; -webkit-appearance: none; width: 51px; height: 31px; border-radius: 16px; background: #3a4050; position: relative; margin: 0; flex: none; transition: background 150ms; }

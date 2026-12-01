@@ -14,25 +14,28 @@ describe('piece library (built from Mutopia by scripts/library/build.py)', () =>
     const ids = [...LIBRARY.map((p) => p.id), ...SONGS.map((s) => s.id)];
     expect(new Set(ids).size).toBe(ids.length);
   });
-  it('every note is [midi 21..108, start >= 0, length > 0, hand]', () => {
+  it('notes are stored as whole MIDI ticks, four numbers each', () => {
     for (const p of data.pieces) {
-      for (const n of p.notes) {
-        expect(n.length, p.id).toBe(4);
-        const [midi, start, dur, hand] = n as [number, number, number, string];
-        expect(midi, p.id).toBeGreaterThanOrEqual(21);
-        expect(midi, p.id).toBeLessThanOrEqual(108);
-        expect(start, p.id).toBeGreaterThanOrEqual(0);
-        expect(dur, p.id).toBeGreaterThan(0);
-        expect(['L', 'R'], p.id).toContain(hand);
-      }
+      expect(p.notes.length % 4, p.id).toBe(0);
+      expect(p.notes.every((n) => Number.isInteger(n)), p.id).toBe(true);
+      expect(p.ticksPerBeat, p.id).toBeGreaterThan(0);
     }
   });
-  it('every piece has both hands, a tempo, a style, a Henle level 1..9 with its page or none, and a source with its licence', () => {
+  it('every note is midi 21..108, start >= 0, length > 0, hand L or R; both hands play', () => {
+    for (const p of LIBRARY) {
+      for (const e of p.events) {
+        expect(e.midi, p.id).toBeGreaterThanOrEqual(21);
+        expect(e.midi, p.id).toBeLessThanOrEqual(108);
+        expect(e.start, p.id).toBeGreaterThanOrEqual(0);
+        expect(e.dur, p.id).toBeGreaterThan(0);
+      }
+      expect([...new Set(p.events.map((e) => e.hand))].sort(), p.id).toEqual(['L', 'R']);
+    }
+  });
+  it('every piece has a tempo, a style, a Henle level 1..9 with its page or none, and a source with its licence', () => {
     for (const p of data.pieces) {
-      const hands = new Set(p.notes.map((n) => n[3]));
-      expect([...hands].sort(), p.id).toEqual(['L', 'R']);
       expect(p.bpm, p.id).toBeGreaterThan(0);
-      expect(['Classical', 'Ragtime', 'March'], p.id).toContain(p.style);
+      expect(['Exercises', 'Studies', 'Classical', 'Ragtime', 'March'], p.id).toContain(p.style);
       if (p.level === null) expect(p.levelUrl, p.id).toBeNull();
       else {
         expect(p.level, p.id).toBeGreaterThanOrEqual(1);
@@ -40,7 +43,7 @@ describe('piece library (built from Mutopia by scripts/library/build.py)', () =>
         expect(p.levelUrl, p.id).toMatch(/^https:\/\/www\.henle\.de\//);
       }
       expect(p.source.mutopia, p.id).toMatch(/^https:\/\/github\.com\/MutopiaProject\/MutopiaProject\/blob\/[0-9a-f]{40}\//);
-      expect(p.source.license, p.id).toMatch(/Public Domain|Creative Commons Attribution-ShareAlike/);
+      expect(p.source.license, p.id).toMatch(/^(Public Domain|Creative Commons Attribution(-ShareAlike)? [\d.]+)$/);
     }
   });
   it('bar lines start at 0, follow the pickup, and are a bar apart', () => {
