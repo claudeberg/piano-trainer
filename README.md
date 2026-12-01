@@ -39,6 +39,11 @@ going down), and after coming back to the page it is woken by the next tap
 (`src/audio/engine.ts`). Before the first tap the browser allows no sound: when
 the very first tap is on a key, its note sounds when the finger lifts (for
 0.4 s) instead of not at all.
+On touch screens, while sound is off (before the first tap, or when it did not
+come back by itself after the page was away), a card over the notes says so
+with an **OK** to tap; it disappears as soon as sound is on (any finished tap
+turns it on; a drag does not). With a mouse it never shows: a click on a key
+starts sound by itself.
 
 - **Free play** (first in the song list, and the default): no song, just
   play. Each note rises up from its key while held and floats away, its

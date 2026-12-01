@@ -179,6 +179,11 @@
         <div id="edSongList" class="song-list" aria-label="Open a song"></div>
       </section>
 
+      <!-- Sound is off and a tap is needed to start it (touch screens only; see main.ts). Any tap starts it; OK is there to be tapped. -->
+      <div id="soundGate" class="soundgate" role="alertdialog" aria-label="Sound is off" hidden>
+        <span>🔇 Sound is off. Tap OK to turn it on.</span>
+        <button id="soundOk" type="button" class="primary">OK</button>
+      </div>
       <div id="done" class="done practice song-only" hidden>
         <p id="doneText"></p>
         <div class="sheet-actions">

@@ -71,6 +71,11 @@ export class AudioEngine {
   private broken = false;
   /** The sound context's clock (s) and the wall time (ms) when it was last known to be good. */
   private clock = { t: 0, at: 0 };
+  /**
+   * Told when sound turns off (no context yet, suspended, interrupted, or a
+   * frozen clock) and back on: off means a tap is needed before keys sound.
+   */
+  onSoundOff: (off: boolean) => void = () => {};
 
   constructor(
     private sound: SoundDef,
@@ -92,6 +97,7 @@ export class AudioEngine {
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) { this.primed = null; return; } // back: the next gesture plays the silence again
       if (this.ctx) this.markClock(this.ctx); // time away is not a frozen clock: the browser may not have run it
+      setTimeout(() => this.checkSound(), STALL_MIN_MS + RESUME_CHECK_MS); // woken by itself, or does it need a tap?
       // Waking here is allowed on some browsers; on iOS it is refused, and the next gesture (unlock) does it.
       if (this.ctx) this.resume(this.ctx);
       if (this.micCtx) void this.micCtx.resume().catch(() => { /* rebuilt on next capture */ });
@@ -115,7 +121,7 @@ export class AudioEngine {
       const ctx = new AudioContext({ latencyHint: 'interactive' });
       this.ctx = ctx;
       // Any state change (suspended by the browser, resumed) restarts the frozen-clock check.
-      ctx.addEventListener('statechange', () => { if (this.ctx === ctx) this.markClock(ctx); });
+      ctx.addEventListener('statechange', () => { if (this.ctx === ctx) { this.markClock(ctx); this.checkSound(); } });
       this.markClock(ctx);
       this.synth = new Synth(this.ctx);
       this.synth.setSound(this.sound);
@@ -143,6 +149,7 @@ export class AudioEngine {
     };
     if (ctx.state === 'running') late();
     else void ctx.resume().then(late, () => { /* refused: the next gesture tries again */ });
+    setTimeout(() => this.checkSound(), RESUME_CHECK_MS); // did this tap turn it on?
     this.primed = ctx;
     const b = ctx.createBuffer(1, 1, ctx.sampleRate); // one silent sample
     const src = ctx.createBufferSource();
@@ -209,6 +216,14 @@ export class AudioEngine {
       // iOS can resolve resume() and leave the context suspended or "interrupted".
       .then(() => setTimeout(() => { if (c.state !== 'running') failed(); }, RESUME_CHECK_MS))
       .catch(failed);
+  }
+
+  /** Report whether sound is off now (see onSoundOff). */
+  checkSound(): void {
+    const c = this.ctx;
+    const wallS = (performance.now() - this.clock.at) / 1000;
+    const stalled = !!c && wallS * 1000 >= STALL_MIN_MS && c.currentTime - this.clock.t < wallS * STALL_RATIO;
+    this.onSoundOff(!c || c.state !== 'running' || stalled);
   }
 
   private markClock(c: AudioContext): void { this.clock = { t: c.currentTime, at: performance.now() }; }
