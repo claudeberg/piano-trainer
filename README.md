@@ -27,7 +27,15 @@ tap it to move along; in a song it follows the notes to play.
   length the time it was held: blue from the screen keys, green from the
   piano when **🎤 Listen** is on. The keys show C3–B4 unless **Keys** sets
   a range.
-- **Song** and **Left / Right / Both** choose what to practise.
+- **Song** opens the library: 15 songs (public-domain melodies: nursery
+  and folk tunes, Ode to Joy, Jingle Bells, Happy Birthday, Petzold's Minuet
+  in G, the opening of Für Elise, the C major scale), each at up to three
+  levels. The right hand is the same at every level; the left hand grows:
+  **Beginner** holds one bass note per bar, **Easy** plays the root of each
+  chord, **Intermediate** plays broken chords (Alberti bass, or oom-pah-pah
+  in 3/4; contrary motion for the scale). A level is left out where it
+  would equal another (one chord per bar), and Für Elise has Beethoven's
+  own left hand as Easy. **Left / Right / Both** choose the hands.
 - **🎤 Listen** listens to a real piano (allow the microphone). Next to it,
   choose the listener: **Built-in** (default) or **Neural** (a 54 MB model,
   downloaded once and kept on the device; see below).
