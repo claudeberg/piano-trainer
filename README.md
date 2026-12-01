@@ -121,7 +121,7 @@ the very first tap is on a key, its note sounds when the finger lifts (for
   Delete manage them. The recorded piano only has fade, release and loudness.
   Strings, Otamatone and Stylophone now fade within 8–12 s instead of holding
   forever; the Organ still holds (give your copy a fade if you like).
-- **Pedal** shows a thin panel left of the notes and keys:
+- **Bend wheel and pedal** (Settings, on by default) shows a thin panel left of the notes and keys:
   - a **bend wheel**: drag up or down from where you touch, ±2 semitones at
     half its height, added to any bend on the keys; it springs back to the
     middle when you let go;
