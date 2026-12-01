@@ -13,7 +13,7 @@ import { pianoSamples, loadPianoSamples, nearestSample } from './pianoSamples';
 // Twinkle, 36/62 Ode, 18/47 Für Elise steps; this voice every step of every
 // song, 0-1 false mistakes, and 0 through a 250 Hz high-pass (small speaker).
 const PEAK_AT_100 = 0.2;    // per-voice peak gain at velocity 100; a 4-note chord stays under 1.0
-const VELOCITY_REF = 100;   // the default velocity (touch keys)
+export const VELOCITY_REF = 100;  // the default velocity (touch keys)
 /** A held note of a sustaining sound is stopped after this regardless (s). */
 const MAX_HELD_S = 30;
 

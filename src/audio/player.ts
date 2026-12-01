@@ -10,7 +10,8 @@ export class Player {
   private raf = 0;
   private sounding = new Map<number, number>(); // midi -> end time (s)
 
-  constructor(private readonly synth: Synth) {}
+  /** onSound: a note started (true) or ended (false), e.g. to light its key. */
+  constructor(private readonly synth: Synth, private readonly onSound: (midi: number, on: boolean) => void = () => {}) {}
 
   get playing(): boolean { return this.raf !== 0; }
 
@@ -31,8 +32,9 @@ export class Player {
         const n = queue[i];
         this.synth.noteOn(n.midi, n.velocity);
         this.sounding.set(n.midi, n.start + n.duration);
+        this.onSound(n.midi, true);
       }
-      for (const [m, e] of this.sounding) if (e <= now) { this.synth.noteOff(m); this.sounding.delete(m); }
+      for (const [m, e] of this.sounding) if (e <= now) { this.synth.noteOff(m); this.sounding.delete(m); this.onSound(m, false); }
       onTick(now);
       if (now >= end) this.stop();
       else this.raf = requestAnimationFrame(frame);
@@ -45,7 +47,7 @@ export class Player {
   stop(): void {
     if (this.raf) cancelAnimationFrame(this.raf);
     this.raf = 0;
-    for (const m of this.sounding.keys()) this.synth.noteOff(m);
+    for (const m of this.sounding.keys()) { this.synth.noteOff(m); this.onSound(m, false); }
     this.sounding.clear();
     const f = this.onEnd;
     this.onEnd = null;
