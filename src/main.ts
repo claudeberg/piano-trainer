@@ -765,6 +765,8 @@ function showRun(): void {
   $('done').hidden = run !== 'over' || !practising || replaying;
   $<HTMLButtonElement>('playBack').hidden = lastPlay === null;
   $('replayBar').hidden = !replaying;
+  // A playback shows its own time; the practice count would describe the notes being scrolled, not the play.
+  $('readoutBtn').hidden = replaying;
 }
 
 // The buttons let go of the focus: Space must not click a button that has just faded out.

@@ -562,15 +562,12 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
   .sheet, .popmenu, .done, .restart, .readout .mode, #missed, .meter, .runbar, .pausebtn { opacity: 0; transform: var(--enter, none); }
 }
 
-/* Practice runs: Start / Resume / Stop and the playback bar float over the notes (they stay in view). */
-.runbar {
-  position: absolute; left: 50%; bottom: 16px; translate: -50% 0; z-index: 6;
-  display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 16px;
-  background: #14161ce6; box-shadow: 0 8px 24px #0008; --enter: translateY(12px);
-}
+/* Practice runs: Start / Resume / Stop and the playback controls, in the score row (off the notes). */
+.runbar { display: inline-flex; align-items: center; gap: 8px; --enter: translateX(-8px); }
+.readout-btn, .readout-btn > span { white-space: nowrap; } /* the score stays on one line beside the buttons */
 .runbar[hidden] { display: none; }
-button.big { min-height: 52px; padding: 0 22px; font-size: 19px; }
-.replay-text { padding: 0 6px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.runbar button { min-height: 32px; font-size: 14px; padding: 0 12px; }
+.replay-text { background: #14161ccc; border-radius: 8px; padding: 6px 10px; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pausebtn { min-height: 32px; font-size: 14px; }
 .pausebtn .lbl { display: none; }
 @media (min-width: 760px) { .pausebtn .lbl { display: inline; } }

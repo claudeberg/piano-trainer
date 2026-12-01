@@ -82,7 +82,19 @@
             <span id="progress"></span><span id="mistakes"></span><span id="missed" hidden></span>
           </button>
           <button id="restart" type="button" class="restart" hidden>↺ Restart</button>
+          <!-- Practice runs only when started; its controls sit here by the score, off the notes. -->
+          <span id="runBar" class="runbar" hidden>
+            <button id="startBtn" type="button" class="primary" title="Start practising from the notes at the keys (Space)">Start</button>
+            <button id="resumeBtn" type="button" class="primary" title="Go on (Space)">Resume</button>
+            <button id="stopBtn" type="button" title="End this play (it is kept)">■ Stop</button>
+          </span>
           <button id="pauseBtn" type="button" class="pausebtn" hidden aria-label="Pause" title="Pause (Space)">⏸<span class="lbl"> Pause</span></button>
+          <!-- Playing back a play: your notes sound, the song's notes move as they did. -->
+          <span id="replayBar" class="runbar" hidden>
+            <span id="replayText" class="replay-text"></span>
+            <button id="replayPause" type="button" aria-label="Pause playback">⏸</button>
+            <button id="replayClose" type="button" aria-label="Close the playback">✕</button>
+          </span>
         </div>
         <span id="mode" class="mode" hidden></span>
       </div>
@@ -167,19 +179,6 @@
         <!-- The song library (as in practice, without Free play): your songs open, built-in songs open as a copy. -->
         <div id="edSongList" class="song-list" aria-label="Open a song"></div>
       </section>
-
-      <!-- Practice runs only when started: Start (ready), Resume / Stop (paused), over the notes so they stay in view. -->
-      <div id="runBar" class="runbar practice song-only" hidden>
-        <button id="startBtn" type="button" class="primary big" title="Start practising from the notes at the keys (Space)">▶ Start</button>
-        <button id="resumeBtn" type="button" class="primary big" title="Go on (Space)">▶ Resume</button>
-        <button id="stopBtn" type="button" class="big" title="End this play (it is kept)">■ Stop</button>
-      </div>
-      <!-- Playing back a play: your notes, the song's notes moving as they did. -->
-      <div id="replayBar" class="runbar practice song-only" hidden>
-        <span id="replayText" class="replay-text"></span>
-        <button id="replayPause" type="button" class="big" aria-label="Pause playback">⏸</button>
-        <button id="replayClose" type="button" class="big">✕ Close</button>
-      </div>
 
       <div id="done" class="done practice song-only" hidden>
         <p id="doneText"></p>
