@@ -927,7 +927,9 @@ function startPlayback(): void {
   const notes = song.events.filter((e) => hands.has(e.hand))
     .map((e) => ({ midi: e.midi, start: e.start / bps, duration: e.dur / bps, velocity: VELOCITY_REF }));
   conductor.scrubStart();
-  if (session.finished) { const from = conductor.beat; conductor.scrubTo(-Infinity); scrollFrom(from); } // clamped to the lead-in
+  // At the end (finished, or at the last note, where a playback to the end stops): from the start.
+  const last = session.steps.at(-1)?.start ?? 0;
+  if (session.finished || conductor.beat >= last - 1e-6) { const from = conductor.beat; conductor.scrubTo(-Infinity); scrollFrom(from); } // clamped to the lead-in
   // A new player each time: the synth is rebuilt after the screen has been locked.
   player = new Player(audio().synth, (m, on) => keyboard.setSounding(m, on));
   player.play(notes, conductor.beat / bps, (s) => conductor.scrubTo(s * bps), () => {
