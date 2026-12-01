@@ -315,11 +315,11 @@ const pedalPanel = new PedalPanel({
 }, settings.pedalMode);
 $('play').prepend(pedalPanel.el);
 function showPedalPanel(): void {
-  setShown(pedalPanel.el, settings.pedalPanel, 'width');
-  pedalSwitch.checked = settings.pedalPanel;
+  setShown(pedalPanel.el, settings.pedalsShown, 'width');
+  pedalSwitch.checked = settings.pedalsShown;
 }
 pedalSwitch.addEventListener('change', () => {
-  settings.pedalPanel = pedalSwitch.checked;
+  settings.pedalsShown = pedalSwitch.checked;
   saveSettings(settings);
   showPedalPanel();
 });

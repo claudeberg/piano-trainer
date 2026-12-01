@@ -43,8 +43,12 @@ export interface Settings {
    * Off: the whole range, however narrow the keys get. Practice and the editor alike.
    */
   fingerKeys: boolean;
-  /** Show the panel with the bend wheel and the pedal, left of the notes and keys. */
-  pedalPanel: boolean;
+  /**
+   * Show the panel with the bend wheel and the pedal, left of the notes and
+   * keys (default on). Stored as pedalsShown: the old pedalPanel value was
+   * saved as off for everyone while off was the default, so it is not read.
+   */
+  pedalsShown: boolean;
   /** Pedal: hold to sustain, or notes sustain and holding it mutes (see audio/sustain.ts). */
   pedalMode: PedalMode;
 }
@@ -60,7 +64,7 @@ const DEFAULTS: Settings = {
   timing: { ...DEFAULT_TIMING }, timingRev: TIMING_REV, timingMarks: false,
   keys: { fit: true, low: 48, high: 83 }, // C3..B5 when first switched off "fit"
   fingerKeys: true,
-  pedalPanel: false, pedalMode: 'sustain',
+  pedalsShown: true, pedalMode: 'sustain',
 };
 
 export function handsOf(c: HandChoice): Set<Hand> {
@@ -85,7 +89,7 @@ export function loadSettings(): Settings {
         ? { fit: p.keys.fit, low: p.keys.low, high: p.keys.high }
         : { ...DEFAULTS.keys },
       fingerKeys: typeof p.fingerKeys === 'boolean' ? p.fingerKeys : DEFAULTS.fingerKeys,
-      pedalPanel: typeof p.pedalPanel === 'boolean' ? p.pedalPanel : DEFAULTS.pedalPanel,
+      pedalsShown: typeof p.pedalsShown === 'boolean' ? p.pedalsShown : DEFAULTS.pedalsShown,
       pedalMode: p.pedalMode === 'sustain' || p.pedalMode === 'mute' ? p.pedalMode : DEFAULTS.pedalMode,
     };
   } catch {
