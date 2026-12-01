@@ -1,5 +1,6 @@
 import { isBlackKey } from '../music/notes';
 import { miniPiano } from './miniPiano';
+import { KEY_STATES } from './keyboard';
 import { bindPointers } from './pointers';
 
 /**
@@ -126,19 +127,23 @@ export class KeyStrip {
     if (whites.join() !== this.whites.join()) {
       this.whites = whites;
       this.keysEl.replaceChildren(...miniPiano(low, high));
-      this.setLit(this.lit);
+      this.setStates(this.states);
     }
     this.w = w;
     this.win.style.left = `${(w.start / whites.length) * 100}%`;
     this.win.style.width = `${(w.count / whites.length) * 100}%`;
   }
 
-  /** Keys lit as pressed on the keyboard (see Keyboard.onLit), shown on the strip too. */
-  setLit(midis: ReadonlySet<number>): void {
-    this.lit = midis;
-    for (const k of this.keysEl.children as HTMLCollectionOf<HTMLElement>) k.classList.toggle('lit', midis.has(Number(k.dataset.midi)));
+  /** The keyboard's highlights (see Keyboard.onStates), on the strip's keys too (at half strength, style.css). */
+  setStates(states: ReadonlyMap<number, readonly string[]>): void {
+    this.states = states;
+    for (const k of this.keysEl.children as HTMLCollectionOf<HTMLElement>) {
+      k.classList.remove(...KEY_STATES);
+      const s = states.get(Number(k.dataset.midi));
+      if (s) k.classList.add(...s);
+    }
   }
-  private lit: ReadonlySet<number> = new Set();
+  private states: ReadonlyMap<number, readonly string[]> = new Map();
 
   private move(start: number): void {
     const w = clampWindow(this.whites, { start, count: this.w.count });

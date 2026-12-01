@@ -2,6 +2,7 @@ import './style.css';
 import { SONGS, FREE_PLAY, DEFAULT_BPM, type Song } from './music/songs';
 import { LIBRARY } from './music/library';
 import { buildSteps, type Hand } from './music/score';
+import type { MidiNote } from './music/midiFile';
 import {
   loadUserSongs, saveUserSongs, toSong, copyOf, newSongId,
   type UserSong,
@@ -180,7 +181,7 @@ type Mode = 'idle' | 'listen' | 'calibrate';
 let mode: Mode = 'idle';
 let driver: WaitDriver | CalibrationDriver | null = null;
 /** Playback of the song (see startPlayback); null before the first. */
-let player: Player | null = null;
+let player: Player<MidiNote & { hand: Hand }> | null = null; // the song played back
 const playBtn = $<HTMLButtonElement>('playSong');
 
 const falling = new FallingNotes();
@@ -493,7 +494,7 @@ const keyMotion = new KeyMotion((keys, whites) => {
   if (editor.active) editor.keysLaidOut(keys);
 });
 $('kbd').before(strip.el);
-keyboard.onLit = (midis) => strip.setLit(midis);
+keyboard.onStates = (states) => strip.setStates(states);
 
 /** Notes the player is to play now (the window keeps them on screen). */
 function notesDue(): number[] {
@@ -925,13 +926,14 @@ function startPlayback(): void {
   const bps = conductor.beatsPerS;
   const hands = handsOf(settings.hands);
   const notes = song.events.filter((e) => hands.has(e.hand))
-    .map((e) => ({ midi: e.midi, start: e.start / bps, duration: e.dur / bps, velocity: VELOCITY_REF }));
+    .map((e) => ({ midi: e.midi, start: e.start / bps, duration: e.dur / bps, velocity: VELOCITY_REF, hand: e.hand }));
   conductor.scrubStart();
   // At the end (finished, or at the last note, where a playback to the end stops): from the start.
   const last = session.steps.at(-1)?.start ?? 0;
   if (session.finished || conductor.beat >= last - 1e-6) { const from = conductor.beat; conductor.scrubTo(-Infinity); scrollFrom(from); } // clamped to the lead-in
   // A new player each time: the synth is rebuilt after the screen has been locked.
-  player = new Player(audio().synth, (m, on) => keyboard.setSounding(m, on));
+  // Keys light in the hand colour of the note sounding.
+  player = new Player(audio().synth, (m, on, n) => keyboard.setSounding(m, on, n.hand));
   player.play(notes, conductor.beat / bps, (s) => conductor.scrubTo(s * bps), () => {
     conductor.scrubEnd();
     makeDriver();

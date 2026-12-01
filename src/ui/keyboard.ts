@@ -5,6 +5,9 @@ import { keyLayout, BLACK_H, type KeyRect } from './layout';
 
 /** correct: right (and on time, when timed). early/late: right but off the timing window. */
 export type Flash = 'correct' | 'wrong' | 'early' | 'late' | 'heard';
+const FLASHES: readonly Flash[] = ['correct', 'wrong', 'early', 'late', 'heard'];
+/** Every class a key's highlight can have (colours in style.css, shared with the strip's miniature keys). */
+export const KEY_STATES: readonly string[] = ['down', 'sounding', 'sound-L', 'sound-R', 'target', 'hand-L', 'hand-R', ...FLASHES];
 const FLASH_MS = 350;
 /** Early/late marks stay longer so they can be read. */
 const MARK_MS = 700;
@@ -43,16 +46,29 @@ export class Keyboard {
   private keys = new Map<number, HTMLElement>();
   /** True while a finger (or the mouse) holds a key: changing the range now would release it. */
   get pressed(): boolean { return this.fingers.size > 0; }
-  /** Called when the keys lit as pressed change: held on screen, or sounding (heard, played back). */
-  onLit: (midis: ReadonlySet<number>) => void = () => {};
-  private litChanged(): void { this.onLit(new Set([...this.holds.keys(), ...this.sounding])); }
+  /**
+   * Called when any key's highlight changes, with every highlighted key's state classes
+   * (KEY_STATES): held, sounding, to play (by hand), a right/wrong/early/late/heard flash.
+   * Keys outside the range shown are included (the strip over the keys shows them all).
+   */
+  onStates: (states: ReadonlyMap<number, readonly string[]>) => void = () => {};
+  private flashes = new Map<number, Flash>();
+  private statesChanged(): void {
+    const out = new Map<number, string[]>();
+    const add = (m: number, ...c: string[]) => out.set(m, [...(out.get(m) ?? []), ...c]);
+    for (const m of this.holds.keys()) add(m, 'down');
+    for (const [m, hand] of this.sounding) add(m, 'sounding', ...(hand ? [`sound-${hand}`] : []));
+    for (const [m, hand] of this.targets) add(m, 'target', `hand-${hand}`);
+    for (const [m, f] of this.flashes) add(m, f);
+    this.onStates(out);
+  }
 
   /** White keys in the current range (their width decides how many keys are labelled). */
   private whites = 1;
   private targets = new Map<number, Hand>();
   private timers = new Map<number, number>();
   /** Keys heard sounding on the piano (lit like a pressed key from note start to end). */
-  private sounding = new Set<number>();
+  private sounding = new Map<number, Hand | null>();
   /** Key each finger is on (null: on the keyboard but between/outside keys). */
   private fingers = new Map<number, number | null>();
   /** How many fingers hold each key. */
@@ -178,12 +194,12 @@ export class Keyboard {
     if (was !== null) {
       const n = (this.holds.get(was) ?? 1) - 1;
       if (n > 0) this.holds.set(was, n);
-      else { this.holds.delete(was); this.keys.get(was)?.classList.remove('down'); this.onRelease(was); this.litChanged(); }
+      else { this.holds.delete(was); this.keys.get(was)?.classList.remove('down'); this.onRelease(was); this.statesChanged(); }
     }
     if (midi !== null) {
       const n = (this.holds.get(midi) ?? 0) + 1;
       this.holds.set(midi, n);
-      if (n === 1) { this.keys.get(midi)?.classList.add('down'); this.onPress(midi); this.litChanged(); }
+      if (n === 1) { this.keys.get(midi)?.classList.add('down'); this.onPress(midi); this.statesChanged(); }
     }
   }
 
@@ -220,7 +236,7 @@ export class Keyboard {
         el.append(label);
         this.keys.set(k.midi, el);
         if (this.targets.has(k.midi)) el.classList.add('target', `hand-${this.targets.get(k.midi)}`);
-        if (this.sounding.has(k.midi)) el.classList.add('sounding');
+        if (this.sounding.has(k.midi)) { const h = this.sounding.get(k.midi); el.classList.add('sounding', ...(h ? [`sound-${h}`] : [])); }
         order = false;
       }
       if (prev && prev.nextElementSibling !== el) order = false;
@@ -254,28 +270,41 @@ export class Keyboard {
     for (const [m] of this.targets) this.keys.get(m)?.classList.remove('target', 'hand-L', 'hand-R');
     this.targets = new Map(targets);
     for (const [m, hand] of this.targets) this.keys.get(m)?.classList.add('target', `hand-${hand}`);
+    this.statesChanged();
   }
 
-  /** A note heard from the piano started (on) or ended: its key is lit while it sounds. */
-  setSounding(midi: number, on: boolean): void {
-    if (on) this.sounding.add(midi); else this.sounding.delete(midi);
-    this.keys.get(midi)?.classList.toggle('sounding', on);
-    this.litChanged();
+  /**
+   * A note started sounding (on) or ended: heard from the piano, or played back. Its key is lit
+   * while it sounds: in its hand's colour when it has one (the song played back), else as pressed.
+   */
+  setSounding(midi: number, on: boolean, hand: Hand | null = null): void {
+    if (on) this.sounding.set(midi, hand); else this.sounding.delete(midi);
+    const k = this.keys.get(midi);
+    k?.classList.remove('sounding', 'sound-L', 'sound-R');
+    if (on) k?.classList.add('sounding', ...(hand ? [`sound-${hand}`] : []));
+    this.statesChanged();
   }
 
   /** End every heard note (listening stopped: their ends will not come). */
   clearSounding(): void {
-    for (const m of [...this.sounding]) this.setSounding(m, false);
+    for (const m of [...this.sounding.keys()]) this.setSounding(m, false);
   }
 
   flash(midi: number, kind: Flash): void {
     const k = this.keys.get(midi);
-    if (!k) return;
     clearTimeout(this.timers.get(midi));
-    k.classList.remove('correct', 'wrong', 'early', 'late', 'heard');
-    void k.offsetWidth; // restart the transition
-    k.classList.add(kind);
+    if (k) {
+      k.classList.remove(...FLASHES);
+      void k.offsetWidth; // restart the transition
+      k.classList.add(kind);
+    }
+    this.flashes.set(midi, kind); // shown on the strip too, also for a key outside the range shown
+    this.statesChanged();
     const ms = kind === 'early' || kind === 'late' ? MARK_MS : FLASH_MS;
-    this.timers.set(midi, window.setTimeout(() => k.classList.remove(kind), ms));
+    this.timers.set(midi, window.setTimeout(() => {
+      this.keys.get(midi)?.classList.remove(kind);
+      this.flashes.delete(midi);
+      this.statesChanged();
+    }, ms));
   }
 }

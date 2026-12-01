@@ -236,8 +236,8 @@ body:not(.editing) .roll { display: none; }
   border-radius: 0 0 6px 6px;
   transition: background-color 120ms;
 }
-.key.white { height: 100%; background: #f4f4f0; border: 1px solid #222; color: #555; z-index: 1; }
-.key.black { background: #111; border: 1px solid #000; color: #ddd; z-index: 2; }
+.key.white { height: 100%; background: var(--hl, #f4f4f0); border: 1px solid #222; color: #555; z-index: 1; }
+.key.black { background: var(--hl, #111); border: 1px solid #000; color: #ddd; z-index: 2; }
 .label { padding-bottom: 8px; font-size: 13px; pointer-events: none; }
 /* Generated content is not selectable text. */
 .label::after { content: attr(data-label); }
@@ -249,23 +249,25 @@ body:not(.editing) .roll { display: none; }
 .keyboard.c-labels .key.white.c .label { font-size: 11px; }
 .keyboard.c-labels .key.white:not(.c):not(.down):not(.sounding):not(.target):not(.correct):not(.wrong):not(.heard):not(.early):not(.late) .label:not([data-bend]) { visibility: hidden; }
 
-/* Pressed on screen, or sounding on the piano (heard, in free play). */
-.key.down, .key.sounding { background: var(--press); }
+/* Key highlights (--hl): one list for the keyboard and the strip's miniature keys, which show
+   them at half strength. Pressed on screen, or sounding (heard, played back); to play, by hand;
+   right / wrong; heard but not counted (already played, too early...); timing marks. */
+.key.down, .key.sounding, .mini-key.down, .mini-key.sounding { --hl: var(--press); }
+/* Sounding in the song played back: its hand's colour, as for the notes to play. */
+.key.sounding.sound-R, .mini-key.sounding.sound-R { --hl: var(--right); }
+.key.sounding.sound-L, .mini-key.sounding.sound-L { --hl: var(--left); }
+.key.target.hand-R, .mini-key.target.hand-R { --hl: var(--right) !important; }
+.key.target.hand-L, .mini-key.target.hand-L { --hl: var(--left) !important; }
+.key.correct, .mini-key.correct { --hl: var(--ok) !important; }
+.key.wrong, .mini-key.wrong { --hl: var(--bad) !important; }
+.key.heard, .mini-key.heard { --hl: var(--press) !important; }
+.key.early, .mini-key.early { --hl: #e6c229 !important; }
+.key.late, .mini-key.late { --hl: #b06cf0 !important; }
+
 .key.down .label, .key.sounding .label { visibility: visible; color: #fff; }
-
-.key.target.hand-R { background: var(--right) !important; }
-.key.target.hand-L { background: var(--left) !important; }
 .key.target .label { visibility: visible; color: #fff; font-weight: 700; }
-
-.key.correct { background: var(--ok) !important; }
-.key.wrong { background: var(--bad) !important; }
 .key.correct .label, .key.wrong .label { visibility: visible; color: #fff; }
-/* A note heard through the microphone that did not count (already played, too early, ...). */
-.key.heard { background: var(--press) !important; }
 .key.heard .label { visibility: visible; color: #fff; }
-/* Timing marks: right note outside the timing window. */
-.key.early { background: #e6c229 !important; }
-.key.late { background: #b06cf0 !important; }
 .key.early .label, .key.late .label { visibility: visible; color: #111; }
 .key.early::before, .key.late::before {
   position: absolute; top: 6px; left: 0; right: 0; text-align: center;
@@ -340,8 +342,8 @@ button.primary { background: var(--right); border-color: var(--right); }
   background: #f4f4f0; border: 1px solid #222; border-radius: 0 0 2px 2px;
 }
 .mini-key.black { height: 60%; background: #111; border-color: #000; z-index: 1; }
-/* A key lit as pressed on the keyboard (held, heard or played back): the press colour at half strength over the key. */
-.mini-key.lit::before { content: ''; position: absolute; inset: 0; background: var(--press); opacity: 0.5; }
+/* The keyboard's highlight (--hl, see .key) at half strength over the key. */
+.mini-key::before { content: ''; position: absolute; inset: 0; background: var(--hl, transparent); opacity: 0.5; }
 /* Octave names under each C. */
 .mini-key[data-label]::after {
   content: attr(data-label);
