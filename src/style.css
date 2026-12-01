@@ -186,7 +186,16 @@ body:not(.editing) .roll { display: none; }
   font-size: 13px; color: var(--muted);
   touch-action: none;
 }
-.pedal[aria-pressed='true'] { background: var(--right); color: #fff; }
+/* Pressed as far as the finger is on it: a fill from the top down to the depth (0..1, set by the pedal). */
+.pedal { position: relative; overflow: hidden; }
+.pedal::before {
+  content: ''; position: absolute; left: 0; right: 0; top: 0;
+  height: calc(var(--depth, 0) * 100%); background: var(--right);
+}
+.pedal[aria-pressed='true'] { color: #fff; border-color: var(--right); }
+.pedal > span { position: relative; } /* the name stays above the fill */
+/* Wah and vibrato: above the sustain pedal, sharing the height above the keys with the wheel. */
+.pedal.effect { flex: 1 1 0; min-height: 70px; }
 .pedal-mode { flex-direction: column; font-size: 12px; }
 .pedal-mode button { padding: 4px 0; font-size: 12px; }
 .pedal-mode button + button { border-left: none; border-top: 1px solid #3a4050; }

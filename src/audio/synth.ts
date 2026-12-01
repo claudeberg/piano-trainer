@@ -171,6 +171,39 @@ interface Voice {
   until: number;
   /** Synthesised note: its envelope, so a release starts from the level it is at (see envelopeAt). */
   env?: Envelope;
+  /** Half-pedal damping after the envelope (gain 1 while not damped), and how it is falling (see dampAt). */
+  damper: GainNode;
+  damp: Damp;
+}
+
+/** A damper's level: d0 at context time t0, falling with time constant tau (Infinity: held at d0). */
+export interface Damp { d0: number; t0: number; tau: number }
+/** The damper's level at time t (computed: AudioParam.value is unreliable under automation, see envelopeAt). */
+export function dampAt(d: Damp, t: number): number {
+  return Number.isFinite(d.tau) ? d.d0 * Math.exp(-Math.max(0, t - d.t0) / d.tau) : d.d0;
+}
+/**
+ * Half-pedal: a released note damped by `amount` dies away with a time constant
+ * from DAMP_FREE_X x its release (barely damped) down to its release (fully
+ * damped), geometrically. 0: rings freely. By ear, not measured on a piano.
+ */
+export const DAMP_FREE_X = 40;
+export function dampTau(release: number, amount: number): number {
+  return amount <= 0 ? Infinity : release * DAMP_FREE_X ** (1 - Math.min(1, amount));
+}
+/** Vibrato pedal: rate (Hz) and pitch swing at full press (cents each way). By ear. */
+export const VIBRATO_HZ = 5.5;
+export const VIBRATO_MAX_CENTS = 50;
+/** Wah pedal: a resonant peak swept from heel (top) to toe (bottom), like a guitar wah (sweep range assumed, by ear). */
+export const WAH_LOW_HZ = 350;
+export const WAH_HIGH_HZ = 2200;
+const WAH_Q = 4;
+const WAH_GAIN_DB = 15;
+/** Pedal changes glide with this time constant (s), so a moving finger does not click. */
+const PEDAL_TAU_S = 0.02;
+/** Peak frequency of the wah at pedal position 0..1 (logarithmic sweep). */
+export function wahHz(pos: number): number {
+  return WAH_LOW_HZ * (WAH_HIGH_HZ / WAH_LOW_HZ) ** Math.max(0, Math.min(1, pos));
 }
 
 /** A synthesised note's gain schedule: linear attack to `peak`, then exponential decay towards `peak * sustain`. */
@@ -201,16 +234,76 @@ export class Synth {
   private wave!: PeriodicWave;
   /** Pitch-wheel bend (semitones) applied to every note on top of its own. */
   private wheel = 0;
+  /** Wah pedal: a peaking filter on the output (0 dB, i.e. transparent, while the pedal is up). */
+  private readonly wah: BiquadFilterNode;
+  /** Vibrato pedal: an LFO into every note's detune, scaled by the pedal (0 while up). */
+  private readonly vib: GainNode;
 
   constructor(private readonly ctx: AudioContext) {
     this.out = ctx.createGain();
+    this.wah = ctx.createBiquadFilter();
+    this.wah.type = 'peaking';
+    this.wah.Q.value = WAH_Q;
+    this.wah.gain.value = 0;
+    this.wah.frequency.value = WAH_LOW_HZ;
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = VIBRATO_HZ;
+    this.vib = ctx.createGain();
+    this.vib.gain.value = 0;
+    lfo.connect(this.vib);
+    lfo.start();
     // Fade the output in when the context starts: iOS can pop when output
     // jumps straight to full level as audio starts (time constant 15 ms: at
     // full level after ~75 ms).
     this.out.gain.setValueAtTime(0, ctx.currentTime);
     this.out.gain.setTargetAtTime(1, ctx.currentTime, 0.015);
-    this.out.connect(ctx.destination);
+    this.out.connect(this.wah).connect(ctx.destination);
     this.setSound(SOUNDS[DEFAULT_SOUND]);
+  }
+
+  /** Wah pedal at position 0 (top, heel) .. 1 (bottom, toe); null: pedal up (no wah). */
+  setWah(pos: number | null): void {
+    const t = this.ctx.currentTime;
+    this.wah.gain.setTargetAtTime(pos === null ? 0 : WAH_GAIN_DB, t, PEDAL_TAU_S);
+    if (pos !== null) this.wah.frequency.setTargetAtTime(wahHz(pos), t, PEDAL_TAU_S);
+  }
+
+  /** Vibrato pedal: 0 (none) .. 1 (VIBRATO_MAX_CENTS each way), on every note. */
+  setVibrato(amount: number): void {
+    this.vib.gain.setTargetAtTime(Math.max(0, Math.min(1, amount)) * VIBRATO_MAX_CENTS, this.ctx.currentTime, PEDAL_TAU_S);
+  }
+
+  /** A note's pitch follows the vibrato pedal while it sounds. */
+  private vibrate(detune: AudioParam | undefined, src: AudioScheduledSourceNode): void {
+    if (!detune) return; // a browser without detune on recorded sources: no vibrato on those (assumed rare)
+    this.vib.connect(detune);
+    src.addEventListener('ended', () => { try { this.vib.disconnect(detune); } catch { /* already */ } });
+  }
+
+  /** A damper node after a note's gain: 1 until a half-pedal damps it. */
+  private damperAfter(gain: GainNode): GainNode {
+    const d = this.ctx.createGain();
+    d.gain.value = 1;
+    gain.connect(d);
+    return d;
+  }
+
+  /**
+   * Half-pedal: the released note `midi` rings on, damped by `amount` (0: rings
+   * freely; toward 1: dies away almost as fast as a release, see dampTau). A
+   * full damp is a release (noteOff), decided by the pedal.
+   */
+  damp(midi: number, amount: number): void {
+    const v = this.voices.get(midi);
+    if (!v) return;
+    const t = this.ctx.currentTime;
+    const now = dampAt(v.damp, t);
+    const tau = dampTau(v.release, amount);
+    if (tau === v.damp.tau) return;
+    v.damper.gain.cancelScheduledValues(t);
+    v.damper.gain.setValueAtTime(now, t);
+    if (Number.isFinite(tau)) v.damper.gain.setTargetAtTime(0, t, tau);
+    v.damp = { d0: now, t0: t, tau };
   }
 
   /** Sound for notes started from now on (sounding notes keep theirs). */
@@ -246,7 +339,8 @@ export class Synth {
     gain.gain.setValueAtTime(0, t);
     gain.gain.linearRampToValueAtTime(peak, t + snd.attackS);
     gain.gain.setTargetAtTime(peak * snd.sustain, t + snd.attackS, snd.decayTauS);
-    const faded = this.fade(gain, t + snd.attackS);
+    const damper = this.damperAfter(gain);
+    const faded = this.fade(damper, t + snd.attackS);
 
     const osc = this.ctx.createOscillator();
     osc.setPeriodicWave(this.wave);
@@ -277,11 +371,12 @@ export class Synth {
       osc.addEventListener('ended', () => lfo.stop());
     }
     osc.detune.value = this.wheel * 100;
+    this.vibrate(osc.detune, osc);
     osc.start(t);
     osc.stop(t + len);
 
     const env: Envelope = { t0: t, attackS: snd.attackS, peak, sustain: snd.sustain, decayTauS: snd.decayTauS };
-    this.voices.set(midi, { gain, osc, sustaining: holds, release: snd.releaseTauS, bend: 0, until: holds ? Infinity : t + len, env });
+    this.voices.set(midi, { gain, osc, sustaining: holds, release: snd.releaseTauS, bend: 0, until: holds ? Infinity : t + len, env, damper, damp: { d0: 1, t0: t, tau: Infinity } });
     if (!holds) this.quietAt = Math.max(this.quietAt, t + len); // holding: counted while held, then from release
   }
 
@@ -295,11 +390,13 @@ export class Synth {
     const gain = this.ctx.createGain();
     gain.gain.value = SAMPLE_GAIN_AT_100 * this.sound.level * (velocity / VELOCITY_REF) ** 2;
     src.connect(gain);
-    const faded = this.fade(gain, t);
+    const damper = this.damperAfter(gain);
+    const faded = this.fade(damper, t);
+    this.vibrate(src.detune, src);
     src.start(t);
     const until = t + Math.min(src.buffer.duration / src.playbackRate.value, faded ? this.sound.fadeS! : Infinity);
     if (faded) src.stop(until);
-    this.voices.set(midi, { gain, osc: src, sustaining: false, release: this.sound.releaseTauS, rate, bend: 0, until });
+    this.voices.set(midi, { gain, osc: src, sustaining: false, release: this.sound.releaseTauS, rate, bend: 0, until, damper, damp: { d0: 1, t0: t, tau: Infinity } });
     this.quietAt = Math.max(this.quietAt, until);
   }
 
@@ -341,7 +438,11 @@ export class Synth {
   /** Seconds until a sounding note dies away if not released (Infinity: it sounds until released; 0: not sounding). */
   ringsFor(midi: number): number {
     const v = this.voices.get(midi);
-    return v ? Math.max(0, v.until - this.ctx.currentTime) : 0;
+    if (!v) return 0;
+    const t = this.ctx.currentTime;
+    // Damped by a half-pedal: inaudible after ~5 of its time constants (-43 dB).
+    const damped = Number.isFinite(v.damp.tau) ? v.damp.t0 + 5 * v.damp.tau : Infinity;
+    return Math.max(0, Math.min(v.until, damped) - t);
   }
 
   noteOff(midi: number): void {

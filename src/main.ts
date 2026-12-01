@@ -256,11 +256,11 @@ function countHeldEarly(): void {
 let previewEnd = 0;
 const PREVIEW_MIDI = 60;
 
-/** The pedal decides when a released screen key's note ends. */
+/** The pedal decides when and how fast a released screen key's note ends (half-pedalling: it dies away). */
 const pedal = new SustainPedal(settings.pedalMode, (midi) => {
   engine.current?.noteOff(midi);
   rising.noteOff(midi, 'keys');
-});
+}, (midi, amount) => engine.current?.damp(midi, amount));
 
 const keyboard = new Keyboard(
   (midi) => {
@@ -282,11 +282,11 @@ const keyboard = new Keyboard(
     // The window waited for the keys to be let go; this runs while the finger is still being released.
     queueMicrotask(followNotes);
     editor.keyUp(midi); // recordings keep the key's length, not the pedal's
+    pedal.keyUp(midi); // first: a half-pedal damps the note, which shortens how long it rings
     if (pedal.sustaining) {
       // Rings on until the pedal ends it or it dies away (seconds -> ms; Infinity for organ-like sounds).
       rising.keyUp(midi, 'keys', performance.now() + (engine.current?.ringsFor(midi) ?? 0) * 1000);
     }
-    pedal.keyUp(midi);
   },
   (midi, semitones) => engine.current?.bend(midi, semitones),
 );
@@ -295,7 +295,9 @@ $('kbd').append(keyboard.el);
 const pedalSwitch = $<HTMLInputElement>('pedalBtn');
 const pedalPanel = new PedalPanel({
   wheel: (semitones) => engine.current?.setWheel(semitones),
-  pedal: (down) => pedal.press(down),
+  pedal: (depth) => pedal.press(depth),
+  wah: (pos) => engine.current?.setWah(pos),
+  vibrato: (amount) => engine.current?.setVibrato(amount),
   mode: (m) => { settings.pedalMode = m; saveSettings(settings); pedal.setMode(m); },
 }, settings.pedalMode);
 $('play').prepend(pedalPanel.el);
