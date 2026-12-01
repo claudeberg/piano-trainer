@@ -22,7 +22,8 @@ import { KeyStrip, MIN_WHITE_PX, whitesOf, windowRange, clampWindow, follow, typ
 import { TimingPanel } from './ui/timingPanel';
 import { Conductor } from './timing';
 import { midiToName } from './music/notes';
-import { SOUNDS, DEFAULT_SOUND, builtInSound, type SoundDef } from './audio/synth';
+import { SOUNDS, DEFAULT_SOUND, builtInSound, VELOCITY_REF, type SoundDef } from './audio/synth';
+import { Player } from './audio/player';
 import { loadInstruments, saveInstruments, newInstrumentId, cloneSound } from './audio/instruments';
 import { InstrumentPanel } from './ui/instrumentPanel';
 import { loadPianoSamples } from './audio/pianoSamples';
@@ -154,6 +155,9 @@ let session: PracticeSession;
 type Mode = 'idle' | 'listen' | 'calibrate';
 let mode: Mode = 'idle';
 let driver: WaitDriver | CalibrationDriver | null = null;
+/** Playback of the song (see startPlayback); null before the first. */
+let player: Player | null = null;
+const playBtn = $<HTMLButtonElement>('playSong');
 
 const falling = new FallingNotes();
 $('stage').prepend(falling.el);
@@ -170,6 +174,7 @@ bindPointers(falling.el, {
   down: (e) => {
     if (scrub) return; // one finger
     e.preventDefault();
+    stopPlayback(); // the finger takes the notes over
     scrub = { id: e.pointerId, y0: e.clientY, beat0: conductor.beat, active: false };
   },
   move: (e) => {
@@ -206,6 +211,7 @@ falling.el.addEventListener('wheel', (e) => {
   if (e.ctrlKey) return; // pinch: handled (blocked) by disableZoom
   e.preventDefault();
   if (scrub) return; // a finger is already dragging
+  stopPlayback();
   if (!wheelTimer) { conductor.scrubStart(); kick(); }
   clearTimeout(wheelTimer);
   const dy = e.deltaMode === 1 ? e.deltaY * WHEEL_LINE_PX : e.deltaY;
@@ -254,6 +260,7 @@ const keyboard = new Keyboard(
     if (editor.active) editor.keyDown(midi);
     else if (isFree()) rising.noteOn(midi, 'keys');
     else {
+      stopPlayback(); // playing a key takes over from the playback, at the notes now at the keys
       const result = session.play(midi);
       if (result === 'ignored') heldEarly.add(midi);
       applyMoves([{ midi, t: 0, result, timing: session.lastTiming }]);
@@ -368,6 +375,7 @@ function onMissed(midis: number[]): void {
 }
 
 function loadSong(s: Song): void {
+  stopPlayback();
   const wasFree = isFree();
   song = s;
   document.body.classList.toggle('free', isFree());
@@ -464,6 +472,8 @@ function applyRange(): void {
 
 function makeDriver(): void {
   listener?.detector.reset();
+  // Nothing is judged while the song plays back: the microphone hears the speaker.
+  if (player?.playing) { driver = null; return; }
   // The neural listener does not use the templates, so it neither adapts them nor needs the NMF rules.
   if (mode === 'listen') driver = useNeural() ? new WaitDriver(session, undefined, true) : new WaitDriver(session, learn);
   else if (isFree()) driver = null; // nothing to judge: free play listens through startListening
@@ -517,6 +527,11 @@ function render(): void {
   $('songTitle').textContent = song.title;
   $('songHands').textContent = ` · ${{ L: 'Left', R: 'Right', LR: 'Both' }[settings.hands]}`;
   listenBtn.setAttribute('aria-pressed', String(mode === 'listen'));
+  const on = player?.playing ?? false;
+  playBtn.querySelector('.ic')!.textContent = on ? '■' : '▶';
+  playBtn.querySelector('.lbl')!.textContent = on ? 'Stop' : 'Play';
+  playBtn.setAttribute('aria-pressed', String(on));
+  playBtn.disabled = session.steps.length === 0;
   calBtn.setAttribute('aria-pressed', String(mode === 'calibrate'));
   $('meter').hidden = !engine.micRunning;
 
@@ -530,6 +545,36 @@ function render(): void {
     $('doneText').textContent = text;
   }
 }
+
+// ---- playback: hear the song (the hands shown) from the notes at the keys ----
+/**
+ * Play the song from where the notes stand (from the start once it is
+ * finished), at its tempo times Speed. The notes move as for scrubbing, so
+ * practice continues from where playback stops; keys light while their note sounds.
+ */
+function startPlayback(): void {
+  if (isFree() || !session.steps.length) return;
+  heldEarly.clear();
+  const bps = conductor.beatsPerS;
+  const hands = handsOf(settings.hands);
+  const notes = song.events.filter((e) => hands.has(e.hand))
+    .map((e) => ({ midi: e.midi, start: e.start / bps, duration: e.dur / bps, velocity: VELOCITY_REF }));
+  conductor.scrubStart();
+  if (session.finished) conductor.scrubTo(-Infinity); // clamped to the lead-in
+  // A new player each time: the synth is rebuilt after the screen has been locked.
+  player = new Player(audio().synth, (m, on) => keyboard.setSounding(m, on));
+  player.play(notes, conductor.beat / bps, (s) => conductor.scrubTo(s * bps), () => {
+    conductor.scrubEnd();
+    makeDriver();
+    render();
+  });
+  makeDriver();
+  render();
+}
+
+function stopPlayback(): void { player?.stop(); }
+
+playBtn.addEventListener('click', () => (player?.playing ? stopPlayback() : startPlayback()));
 
 // ---- microphone: listening, calibration and recording share one capture ----
 function learn(notes: readonly number[], t: number, others: readonly number[], rate: number): void {
@@ -637,7 +682,7 @@ async function setMode(m: Mode): Promise<void> {
   if (m === 'listen' && useNeural() && !isFree()) neural.start(micRate);
   else if (!liveSink) neural.stop();
   conductor.lenient = m === 'calibrate';
-  if (m === 'calibrate') { session.restart(); conductor.restart(); }
+  if (m === 'calibrate') { stopPlayback(); session.restart(); conductor.restart(); }
   makeDriver();
   releaseMicIfUnused();
   render();
@@ -765,6 +810,7 @@ const editor = new EditorPanel({
 });
 
 function openEditor(u: UserSong): void {
+  stopPlayback();
   void setMode('idle');
   document.body.classList.add('editing');
   editor.open(u, $('stage'));
@@ -909,7 +955,7 @@ function offerRestart(show: boolean): void {
   if (show) restartTimer = window.setTimeout(() => offerRestart(false), 4000);
 }
 $('readoutBtn').addEventListener('click', () => offerRestart(restartBtn.hidden !== false));
-const restart = () => { session.restart(); conductor.restart(); makeDriver(); render(); };
+const restart = () => { stopPlayback(); session.restart(); conductor.restart(); makeDriver(); render(); };
 restartBtn.addEventListener('click', () => { offerRestart(false); restart(); });
 $('again').addEventListener('click', restart);
 const listenSel = $<HTMLSelectElement>('listenWith');
@@ -952,6 +998,7 @@ $('resetCal').addEventListener('click', () => {
 // Release the microphone when the page is hidden (iOS keeps its indicator on otherwise).
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) return;
+  stopPlayback();
   void setMode('idle');
   engine.stopMic(); // the audio context itself is kept and resumed when visible again
   editor.stopRecording(); // timing would be meaningless across the pause

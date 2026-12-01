@@ -11,7 +11,7 @@ microphone. Record what you play, on screen or on a real piano, into songs you c
 ## Use
 
 The top bar holds what is used all the time: the **song** button (song,
-hands, ✎ edit, ＋ new song), **🎤 Listen**, **● Record** and **⚙ Settings**
+hands, ✎ edit, ＋ new song), **▶ Play** (in a song), **🎤 Listen**, **● Record** and **⚙ Settings**
 (sound, instrument builder, bend wheel and pedal, keys shown, timing, any
 octave, listener, calibration, record source). Both open as sheets over the
 notes; the keyboard stays where it is and playable. Progress and mistakes sit
@@ -42,6 +42,11 @@ tap it to move along; in a song it follows the notes to play.
     marks). Repeats are played where the score writes them out.
   - **Left / Right / Both** choose the hands; **Speed** (Settings) slows a
     song down for practice.
+- **▶ Play** (in a song) plays the hands shown from the notes at the keys
+  (from the start once the song is done), at its tempo times Speed. The notes
+  fall and the keys light as each note sounds; **■ Stop**, a key press or
+  dragging the notes stops it, and practice goes on from there. Nothing is
+  judged while it plays (the microphone would hear the speaker).
 - **🎤 Listen** listens to a real piano (allow the microphone). Next to it,
   choose the listener: **Built-in** (default) or **Neural** (a 54 MB model,
   downloaded once and kept on the device; see below).
