@@ -198,6 +198,8 @@ export class EditorPanel {
   }
 
   get active(): boolean { return this.editor !== null; }
+  /** The song open in the editor. */
+  get current(): UserSong | null { return this.editor?.song ?? null; }
   /** A take is in progress (its source is fixed until it stops). */
   get recording(): boolean { return this.rec !== null; }
   private get ed(): SongEditor { return this.editor!; }

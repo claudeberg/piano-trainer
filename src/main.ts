@@ -108,23 +108,30 @@ const isFree = () => song.id === FREE_PLAY.id;
  * The song library: Free play, the songs, the complete pieces grouped by
  * difficulty (G. Henle's levels), then the user's own songs.
  */
-function fillSongList(): void {
+/**
+ * The song library, as rows to choose from: Free play (practice only), the songs, the pieces by
+ * level, then the user's own. The same list in practice (choose to practise) and in the editor
+ * (choose to edit).
+ */
+function songLibrary(current: string, withFreePlay: boolean, choose: (id: string) => void): HTMLElement[] {
   const row = (id: string, name: string, detail: string | null) => {
     const r = document.createElement('button');
     r.type = 'button';
-    r.className = 'lib-row' + (id === song.id ? ' current' : '');
+    r.className = 'lib-row' + (id === current ? ' current' : '');
     r.dataset.song = id;
-    r.setAttribute('aria-pressed', String(id === song.id));
+    r.setAttribute('aria-pressed', String(id === current));
     const n = document.createElement('span');
     n.className = 'lib-name';
     n.append(Object.assign(document.createElement('span'), { textContent: name }));
     if (detail) n.append(Object.assign(document.createElement('small'), { textContent: detail }));
     r.append(n);
-    r.addEventListener('click', () => selectSong(id));
+    r.addEventListener('click', () => choose(id));
     return r;
   };
   const heading = (text: string) => Object.assign(document.createElement('h3'), { textContent: text });
-  const out: HTMLElement[] = [row(FREE_PLAY.id, FREE_PLAY.title, 'Play anything; what you play rises up the screen'), heading('Songs')];
+  const out: HTMLElement[] = [];
+  if (withFreePlay) out.push(row(FREE_PLAY.id, FREE_PLAY.title, 'Play anything; what you play rises up the screen'));
+  out.push(heading('Songs'));
   for (const s of SONGS) out.push(row(s.id, s.title, null));
   const levels = [...new Set(LIBRARY.map((p) => p.level))].sort((a, b) => a - b);
   for (const level of levels) {
@@ -135,11 +142,16 @@ function fillSongList(): void {
     out.push(heading('My songs'));
     for (const u of userSongs) out.push(row(u.id, u.title, null));
   }
-  songList.replaceChildren(...out);
+  return out;
+}
+
+function fillSongList(): void {
+  songList.replaceChildren(...songLibrary(song.id, true, selectSong));
 }
 
 function persistSongs(): void {
   if (!saveUserSongs(userSongs)) showError('Could not save your songs on this device (storage full, or private browsing).');
+  if (editor.active) fillEditorSongList(); // titles and the list of your songs
 }
 
 function selectSong(id: string): void {
@@ -756,12 +768,8 @@ function endFreeListening(): void {
 
 // ---- recording: live in the editor, from the screen keys and the piano ----
 /** Record: a new song opens in the editor and records what is played, on screen or on the piano (Screen | Piano). */
-/** A song Record made from practice, and the song before it: dropped again if the take stays empty. */
-let recordedFrom: { id: string; previous: string } | null = null;
 function record(): void {
-  const u = newSongFrom([], RECORDING_BPM);
-  recordedFrom = { id: u.id, previous: song.id };
-  openEditor(u);
+  editSong(newSongFrom([], RECORDING_BPM), true);
   editor.startRecording();
 }
 
@@ -797,10 +805,10 @@ function stopListening(): void {
 }
 
 /** A new song titled with the date and time, added to the user's songs. */
-function newSongFrom(notes: UserSong['notes'], bpm: number): UserSong {
+function newSongFrom(notes: UserSong['notes'], bpm: number, title = `Recording ${new Date().toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}`): UserSong {
   const u: UserSong = {
     id: newSongId(),
-    title: `Recording ${new Date().toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}`,
+    title,
     bpm,
     beatsPerBar: 4,
     notes,
@@ -815,25 +823,19 @@ function newSongFrom(notes: UserSong['notes'], bpm: number): UserSong {
 const editor = new EditorPanel({
   synth: () => audio().synth,
   save: () => persistSongs(),
-  imported: (u) => { userSongs.push(u); persistSongs(); openEditor(u); },
+  imported: (u) => { userSongs.push(u); persistSongs(); editSong(u); },
   deleted: (u) => {
     userSongs = userSongs.filter((x) => x.id !== u.id);
     persistSongs();
-    document.body.classList.remove('editing');
-    selectSong(FREE_PLAY.id);
+    // Stay in the editor: the newest of your songs, or a new one.
+    const next = userSongs.at(-1);
+    if (next) editSong(next);
+    else editSong(newSongFrom([], DEFAULT_BPM, 'New song'), true);
   },
   closed: (u) => {
     document.body.classList.remove('editing');
-    const take = recordedFrom;
-    recordedFrom = null;
-    if (take?.id === u.id && !u.notes.length) {
-      // Nothing was recorded (no notes, or no microphone): no empty song left behind.
-      userSongs = userSongs.filter((x) => x.id !== u.id);
-      persistSongs();
-      selectSong(findSong(take.previous) ? take.previous : FREE_PLAY.id);
-      return;
-    }
-    selectSong(u.id);
+    const previous = leaveSong(u);
+    selectSong(previous !== null ? (findSong(previous) ? previous : FREE_PLAY.id) : u.id);
   },
   showSong: showEditorKeys,
   moveKeys: (n) => moveEditorKeys((whites, w) => clampWindow(whites, { start: w.start + n, count: w.count })),
@@ -855,22 +857,59 @@ function openEditor(u: UserSong): void {
   editor.open(u, $('stage'));
 }
 
-function editCurrent(): void {
-  const s = song;
-  let u = userSongs.find((x) => x.id === s.id);
-  if (!u) {
-    u = copyOf(s);
-    userSongs.push(u);
-    persistSongs();
-  }
-  openEditor(u);
+// ---- which song the editor has open ----
+// Songs the app makes for the editor (a copy of a built-in song, a new song, a take) are removed
+// again if they are left exactly as made, so opening and looking leaves nothing behind.
+/** The song the app made, as it was made, and the song practised before it. */
+let provisional: { id: string; made: string; previous: string } | null = null;
+const songState = (u: UserSong) => JSON.stringify([u.title, u.bpm, u.beatsPerBar, u.notes]);
+
+/** Leave the editor's song: a song the app made and nobody changed is removed. Returns the song before it if it was. */
+function leaveSong(u: UserSong): string | null {
+  const p = provisional;
+  provisional = null;
+  if (p?.id !== u.id || songState(u) !== p.made) return null;
+  userSongs = userSongs.filter((x) => x.id !== u.id);
+  persistSongs();
+  return p.previous;
 }
 
-function newSong(): void {
-  const u: UserSong = { id: newSongId(), title: 'New song', bpm: DEFAULT_BPM, beatsPerBar: 4, notes: [] };
+/** Open a song in the editor (made: the app just made it). The song open before is left first. */
+function editSong(u: UserSong, made = false): void {
+  const cur = editor.current;
+  let previous = song.id;
+  if (cur && cur !== u) {
+    editor.flushSave();
+    previous = leaveSong(cur) ?? previous;
+  }
+  if (made) provisional = { id: u.id, made: songState(u), previous };
+  openEditor(u);
+  fillEditorSongList();
+}
+
+/** Edit a song from the library: your own opens, a built-in one opens as a copy. */
+function editFromLibrary(id: string): void {
+  const own = userSongs.find((x) => x.id === id);
+  if (own) { editSong(own); return; }
+  const s = findSong(id);
+  if (!s || s.id === FREE_PLAY.id) return;
+  const u = copyOf(s);
   userSongs.push(u);
   persistSongs();
-  openEditor(u);
+  editSong(u, true);
+}
+
+/** Open editor (practice): this song; in Free play the newest of your songs, or a new one. */
+function openEditorHere(): void {
+  openSheet(null);
+  if (!isFree()) { editFromLibrary(song.id); return; }
+  const last = userSongs.at(-1);
+  if (last) editSong(last);
+  else editSong(newSongFrom([], DEFAULT_BPM, 'New song'), true);
+}
+
+function fillEditorSongList(): void {
+  $('edSongList').replaceChildren(...songLibrary(editor.current?.id ?? '', false, editFromLibrary));
 }
 
 function showError(msg: string | null): void {
@@ -978,8 +1017,18 @@ handBtns.forEach((b) => b.addEventListener('click', () => {
   loadSong(song);
 }));
 
-$('edit').addEventListener('click', editCurrent);
-$('newSong').addEventListener('click', newSong);
+$('openEditor').addEventListener('click', openEditorHere);
+$('edNew').addEventListener('click', () => editSong(newSongFrom([], DEFAULT_BPM, 'New song'), true));
+$('edSongDup').addEventListener('click', () => {
+  const cur = editor.current;
+  if (!cur) return;
+  editor.flushSave();
+  // Exactly this song (velocities, hands, ids) under a new id.
+  const u: UserSong = { ...structuredClone(cur), id: newSongId(), title: `${cur.title} (copy)` };
+  userSongs.push(u);
+  persistSongs();
+  editSong(u);
+});
 octaveBox.addEventListener('change', () => {
   settings.ignoreOctave = octaveBox.checked;
   session.options.ignoreOctave = octaveBox.checked;

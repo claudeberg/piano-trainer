@@ -418,7 +418,9 @@ button.primary { background: var(--right); border-color: var(--right); }
 .lib-row { display: flex; align-items: center; width: 100%; min-height: 52px; padding: 6px 4px; text-align: left; background: none; border: none; border-bottom: 1px solid #2a2f3b; border-radius: 0; }
 .lib-name { display: flex; flex-direction: column; min-width: 0; }
 .lib-name small { color: var(--muted); font-size: 12px; }
-.lib-row.current .lib-name > span { color: var(--right); font-weight: 600; }
+/* The current song: outlined in blue, its title readable (not the solid fill of a pressed button). */
+.lib-row[aria-pressed='true'] { background: #2f3a52; border: 1px solid var(--right); border-radius: 10px; }
+.lib-row.current .lib-name > span { color: var(--text); font-weight: 600; }
 .sheet-cols { display: grid; grid-template-columns: 1fr; gap: 0 32px; }
 /* On/off switches. */
 input.switch { appearance: none; -webkit-appearance: none; width: 51px; height: 31px; border-radius: 16px; background: #3a4050; position: relative; margin: 0; flex: none; transition: background 150ms; }
