@@ -171,9 +171,11 @@ function persistSongs(): void {
  */
 function pickSong(id: string, hands?: HandChoice): void {
   if (hands) settings.hands = hands; // a lesson's song: with the lesson's hands
-  if (!settings.keys.fit) {
+  const notes = (findSong(id) ?? SONGS[0]).events.map((e) => e.midi);
+  // Only when its notes are not all on the range set by hand.
+  if (!settings.keys.fit && !notes.every((m) => m >= settings.keys.low && m <= settings.keys.high)) {
     settings.keys = { ...settings.keys, fit: true }; // the hand-set range is kept for when Fit song is turned off again
-    if (keysBtn.getAttribute('aria-pressed') === 'true') picker.show(settings.keys, rangeFor((findSong(id) ?? SONGS[0]).events.map((e) => e.midi)));
+    if (keysBtn.getAttribute('aria-pressed') === 'true') picker.show(settings.keys, rangeFor(notes));
   }
   selectSong(id);
 }
@@ -181,7 +183,7 @@ function pickSong(id: string, hands?: HandChoice): void {
 function selectSong(id: string): void {
   settings.songId = id;
   saveSettings(settings);
-  loadSong(findSong(id) ?? SONGS[0]);
+  loadSong(findSong(id) ?? SONGS[0], true);
   fillSongList();
 }
 
@@ -453,7 +455,8 @@ function onMissed(midis: number[]): void {
   if (session.finished) onSongDone();
 }
 
-function loadSong(s: Song): void {
+/** stay: the keys stay where they are if the song's notes are on them (another song, other hands). */
+function loadSong(s: Song, stay = false): void {
   stopPlayback();
   closeReplay();
   if (run === 'running' || run === 'paused') finishRun(false); // a play of the song before: kept as stopped
@@ -471,7 +474,7 @@ function loadSong(s: Song): void {
   jump = null; // another song: its notes fade in, they do not scroll from the last one's
   fadeIn(falling.el);
   makeDriver();
-  applyRange();
+  applyRange(stay);
   // Listening follows the song in free play and judges it otherwise: switch over.
   if (mode !== 'idle' && wasFree !== isFree()) void setMode(mode);
 }
@@ -536,7 +539,7 @@ function chosenRange(notes: readonly number[]): [number, number] {
 }
 
 /** How many white keys fit; whether the range needs a window, and where it starts. */
-function fitWindow(): void {
+function fitWindow(stay = false): void {
   const whites = whitesOf(...fullRange);
   const avail = keyboard.el.clientWidth || $('kbd').clientWidth;
   // Whole range (finger-sized keys off): every key of the range, however narrow.
@@ -547,7 +550,8 @@ function fitWindow(): void {
   // First fit: around middle C (or the range's middle); then the notes due (editor: the song's first notes) pull it along.
   const centre = whites.indexOf(60) >= 0 ? whites.indexOf(60) : whites.length / 2;
   // Until the player moves it, the window is placed by this rule at every size (the width settles after load).
-  const w = keyWin && keyWinMoved ? { start: keyWin.start, count } : { start: centre - count / 2, count };
+  // stay: where it is (a new song whose notes are on the keys).
+  const w = keyWin && (keyWinMoved || stay) ? { start: keyWin.start, count } : { start: centre - count / 2, count };
   keyWin = follow(whites, clampWindow(whites, w), editorSpan ? editorFirst : notesDue());
 }
 
@@ -599,15 +603,22 @@ function followNotes(): void {
 
 new ResizeObserver(() => { fitWindow(); showKeys(); }).observe($('kbd'));
 
-function applyRange(): void {
+/**
+ * Lay out the keys for the song. stay: the keyboard does not move unless it has to: when the song's
+ * notes are all on the range shown, it stays, and a window moves only as far as the notes due need.
+ */
+function applyRange(stay = false): void {
   picker.setFitted(songRange());
-  const [lo, hi] = chosenRange(song.events.map((e) => e.midi));
+  const notes = song.events.map((e) => e.midi);
+  const onKeys = stay && editorSpan === null && shownRange !== '' && notes.every((m) => m >= fullRange[0] && m <= fullRange[1]);
   editorSpan = null;
-  fullRange = [lo, hi];
-  keyWin = null;
-  keyWinMoved = false;
-  shownRange = '';
-  fitWindow();
+  if (!onKeys) {
+    fullRange = chosenRange(notes);
+    keyWin = null;
+    keyWinMoved = false;
+    shownRange = '';
+  }
+  fitWindow(onKeys);
   showKeys();
   render();
 }
@@ -1397,7 +1408,7 @@ soundSel.addEventListener('change', () => {
 handBtns.forEach((b) => b.addEventListener('click', () => {
   settings.hands = b.dataset.hands as HandChoice;
   saveSettings(settings);
-  loadSong(song);
+  loadSong(song, true);
 }));
 
 $('openEditor').addEventListener('click', openEditorHere);
