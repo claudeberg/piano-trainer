@@ -177,8 +177,10 @@ Quantize). A note selected by entering it keeps the input row.
   adds/removes instead); drag it
   to move in time and pitch; drag its top edge to change length; tap empty
   space to place the green line; double-tap to add a note; drag to scroll;
-  hold then drag to select a rectangle; pinch up/down to zoom time. With a mouse or
-  trackpad, dragging empty space selects a rectangle and scrolling scrolls.
+  hold then drag to select a rectangle; pinch up/down to zoom time. With a mouse
+  the same: dragging empty space scrolls, and holding first, Shift/⌘ or **Multi**
+  selects a rectangle; the wheel scrolls too. A note selected or moved is heard;
+  several selected (rectangle, All) or moved are heard in time, for up to 2 s.
 - **Edit**: undo/redo, cut/copy/paste (at the green line), duplicate,
   delete, transpose ±1/±12, quantize to **Snap** (selection or whole song),
   left/right hand, velocity. **Snap** applies to moving and resizing.
