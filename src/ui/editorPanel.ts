@@ -26,6 +26,8 @@ function whitesIn(low: number, high: number): number {
   for (let m = low; m <= high; m++) if (isWhite(m)) n++;
   return n;
 }
+/** Longest a selection is heard when selected (s): a big selection would play on. */
+const SELECTION_PREVIEW_S = 2;
 /** Saving is deferred while dragging; this is the delay after the last change. */
 const SAVE_DELAY_MS = 300;
 
@@ -132,7 +134,7 @@ export class EditorPanel {
     on('edListen', () => (this.listening ? this.stopListen() : this.startListen()));
     on('edAdd', () => { this.host.setAddNotes(!this.host.addNotes()); this.refresh(); });
     on('edMulti', () => { this.multi = !this.multi; this.roll!.setMulti(this.multi); this.refresh(); });
-    on('edAll', () => { this.stepSel = ''; this.ed.selectAll(); this.refresh(); });
+    on('edAll', () => { this.stepSel = ''; this.ed.selectAll(); this.refresh(); this.previewSelection(); });
     on('edNone', () => this.ed.selectNone());
     // The song's own settings: a sheet over the roll (title button opens it; Done, Esc or a tap on the roll closes it).
     on('edSongBtn', () => this.songSheet($('edSheet').hidden !== false));
@@ -235,6 +237,7 @@ export class EditorPanel {
     this.roll?.el.remove();
     this.roll = new PianoRoll(this.editor, () => this.length, (m) => this.preview(m), {
       pan: (dx) => this.panKeys(dx),
+      selected: () => this.previewSelection(),
     });
     this.roll.setGrid(this.grid);
     this.roll.setMulti(this.multi);
@@ -436,10 +439,28 @@ export class EditorPanel {
     window.setTimeout(() => s.noteOff(midi), 250);
   }
 
+  /**
+   * Hear the selection, as a tapped note is heard: its notes in time from the
+   * first, for at most SELECTION_PREVIEW_S (a big selection would play on).
+   */
+  private previewSelection(): void {
+    const sel = this.ed.selection;
+    if (!sel.length) return;
+    if (sel.length === 1) { this.preview(sel[0].midi); return; }
+    const spb = 60 / this.ed.song.bpm;
+    const t0 = Math.min(...sel.map((n) => n.start));
+    this.selPlayer?.stop();
+    const p = new Player(this.host.synth());
+    this.selPlayer = p;
+    p.play(sel.map((n) => ({ midi: n.midi, start: (n.start - t0) * spb, duration: n.dur * spb, velocity: n.vel })), 0, () => {}, () => {});
+    window.setTimeout(() => p.stop(), SELECTION_PREVIEW_S * 1000);
+  }
+  private selPlayer: Player | null = null;
+
   private transpose(semitones: number): void {
     if (!this.ed.transpose(semitones)) return;
     const sel = this.ed.selection;
-    if (sel.length === 1) this.preview(sel[0].midi);
+    this.previewSelection(); // one note or several: heard where they moved to
     // Keep moved notes on screen.
     this.host.keepVisible(sel.map((n) => n.midi));
   }

@@ -18,7 +18,8 @@ import { MOTION_MS, easeOut } from './motion';
  *   double-tap empty  add a note there
  *   drag empty        scroll: up/down through time, sideways through the keys
  *   hold empty, drag  select notes in a rectangle
- * Mouse/trackpad: dragging empty space selects a rectangle, the wheel scrolls.
+ * Mouse/trackpad: the same: dragging empty space scrolls, holding first (or
+ * Shift / cmd / ctrl, or Multi) selects a rectangle; the wheel scrolls too.
  * Shift (or cmd/ctrl) adds to the selection: click toggles a note, drag adds a rectangle.
  * Two fingers: pinch up/down zooms time (the keys keep the keyboard's size).
  * Mouse wheel / trackpad scrolls both ways (shift+wheel sideways), ctrl+wheel zooms time.
@@ -39,7 +40,7 @@ const MIN_PPB = 12;
 const MAX_PPB = 400;
 
 type Gesture =
-  | { kind: 'pending'; x0: number; y0: number; timer: number; add: boolean; mouse: boolean }
+  | { kind: 'pending'; x0: number; y0: number; timer: number; add: boolean }
   | { kind: 'scroll'; y0: number; scroll0: number; lastX: number }
   | { kind: 'marquee'; x0: number; y0: number; x: number; y: number; add: boolean }
   | { kind: 'move' | 'resize'; x0: number; y0: number; anchor: EditNote; midi0: number | null; moved: boolean; toggleOff: boolean; lastMidi: number }
@@ -49,6 +50,8 @@ type Gesture =
 export interface KeyNav {
   /** Scroll the keys by this many CSS px (positive: finger moved right, show lower keys). */
   pan(dx: number): void;
+  /** Notes were selected with a rectangle (they are heard, as a tapped note is). */
+  selected(): void;
 }
 /** Finger spread (CSS px) along an axis below which a pinch does not zoom that axis. */
 const PINCH_AXIS_MIN = 40;
@@ -212,7 +215,7 @@ export class PianoRoll {
       if (this.gesture?.kind === 'pending') this.gesture = { kind: 'marquee', x0: p.x, y0: p.y, x: p.x, y: p.y, add };
       this.invalidate();
     }, HOLD_MS);
-    this.gesture = { kind: 'pending', x0: p.x, y0: p.y, timer, add, mouse: e.pointerType === 'mouse' };
+    this.gesture = { kind: 'pending', x0: p.x, y0: p.y, timer, add };
   }
 
   private move(e: PointerLike): void {
@@ -236,8 +239,8 @@ export class PianoRoll {
       case 'pending':
         if (Math.hypot(p.x - g.x0, p.y - g.y0) < SLOP) return;
         clearTimeout(g.timer);
-        // Mouse/trackpad: dragging empty space selects (the wheel scrolls). Touch: it scrolls.
-        this.gesture = g.mouse || g.add
+        // Dragging empty space scrolls (finger or mouse); with Shift / cmd / ctrl or Multi it selects.
+        this.gesture = g.add
           ? { kind: 'marquee', x0: g.x0, y0: g.y0, x: p.x, y: p.y, add: g.add }
           : { kind: 'scroll', y0: g.y0, scroll0: this.scroll, lastX: g.x0 };
         this.move(e);
@@ -304,7 +307,10 @@ export class PianoRoll {
         const [b0, b1] = [this.beatAt(g.y0), this.beatAt(g.y)].sort((a, b) => a - b);
         const ka = this.keyAt(Math.min(g.x0, g.x)) ?? this.keys[0];
         const kb = this.keyAt(Math.max(g.x0, g.x)) ?? this.keys[this.keys.length - 1];
-        if (!cancelled && ka && kb) this.editor.selectRect(b0, b1, ka.midi, kb.midi, g.add);
+        if (!cancelled && ka && kb) {
+          this.editor.selectRect(b0, b1, ka.midi, kb.midi, g.add);
+          if (this.editor.selected.size) this.nav.selected();
+        }
         this.invalidate();
         return;
       }
