@@ -147,6 +147,16 @@ body:not(.editing) .roll { display: none; }
   text-align: center;
 }
 
+/* Sound is off: a card over the top of the notes (the rest stays usable: any tap turns sound on). */
+.soundgate {
+  position: absolute; z-index: 30; top: 12px; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px;
+  background: var(--panel); border: 1px solid #3a4050; border-radius: 14px; box-shadow: 0 10px 30px #0009;
+  white-space: nowrap;
+}
+.soundgate button { min-width: 64px; }
+.soundgate[hidden] { display: none; }
+
 /* --- notes and keys, with the wheel-and-pedal panel to their left --- */
 .play { flex: 1; display: flex; min-height: 0; }
 .playcol { flex: 1; display: flex; flex-direction: column; min-width: 0; }
@@ -557,16 +567,17 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 }
 
 /* Overlays take no room: they fade and slide in and out (display flips once hidden). */
-.sheet, .popmenu, .done, .restart, .readout .mode, #missed, .meter, .runbar, .pausebtn {
+.sheet, .popmenu, .done, .restart, .readout .mode, #missed, .meter, .runbar, .pausebtn, .soundgate {
   transition: opacity var(--motion) var(--ease), transform var(--motion) var(--ease), display var(--motion) allow-discrete;
 }
 .sheet { --enter: translateY(32px); }
 .popmenu { --enter: scale(0.96); transform-origin: top center; }
+.soundgate { --enter: translateX(-50%) translateY(-16px); }
 @media (min-width: 760px) {
   #settingsSheet, #edSheet { --enter: translateX(32px); }
   #songSheet { --enter: translateY(-8px) scale(0.98); transform-origin: top left; }
 }
-.sheet[hidden], .popmenu[hidden], .done[hidden], .restart[hidden], .readout .mode[hidden], #missed[hidden], .meter[hidden], .runbar[hidden], .pausebtn[hidden] {
+.sheet[hidden], .popmenu[hidden], .done[hidden], .restart[hidden], .readout .mode[hidden], #missed[hidden], .meter[hidden], .runbar[hidden], .pausebtn[hidden], .soundgate[hidden] {
   /* Closed: fading out, it no longer takes taps (a tap right after closing reaches what is under it). */
   opacity: 0; transform: var(--enter, none); pointer-events: none;
 }
@@ -578,7 +589,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 
 @starting-style {
   .practice, .editor, .song-only, .falling, .rising, .roll, .edgroup > *, .ib-grid > *, .ib-harm { opacity: 0; }
-  .sheet, .popmenu, .done, .restart, .readout .mode, #missed, .meter, .runbar, .pausebtn { opacity: 0; transform: var(--enter, none); }
+  .sheet, .popmenu, .done, .restart, .readout .mode, #missed, .meter, .runbar, .pausebtn, .soundgate { opacity: 0; transform: var(--enter, none); }
 }
 
 /* Practice runs: Start / Resume / Stop and the playback controls, in the score row (off the notes). */

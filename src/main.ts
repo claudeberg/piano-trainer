@@ -32,7 +32,7 @@ import { setShown, morphSize, fadeIn, easeOut, MOTION_MS } from './ui/motion';
 import { loadInstruments, saveInstruments, newInstrumentId, cloneSound } from './audio/instruments';
 import { InstrumentPanel } from './ui/instrumentPanel';
 import { loadPianoSamples } from './audio/pianoSamples';
-import { AudioEngine } from './audio/engine';
+import { AudioEngine, IOS } from './audio/engine';
 import { StreamResampler } from '../vendor/piano-listener/src/resample';
 import { Listener } from '../vendor/piano-listener/src/nmf/listener';
 import { NoteDictionary } from '../vendor/piano-listener/src/nmf/nmf';
@@ -84,6 +84,18 @@ const engine = new AudioEngine(soundOf(settings.sound)!, (chunk, atMs) => onChun
   showError('The microphone stopped (another app may be using it). Tap Listen or Record to start it again.');
 });
 const audio = () => engine.get();
+
+// "Sound is off: tap OK". Only where it is needed: on touch screens, where a key
+// pressed while sound is off cannot start it (a finger going down is no gesture
+// to the browser; a mouse click is, so it starts sound by itself), and only
+// while sound is really off and the page is in view. OK is the tap that turns it
+// on (the engine starts sound on any finished tap); it shows again if that failed.
+const soundGate = $('soundGate');
+const touchScreen = matchMedia('(pointer: coarse)').matches || IOS;
+engine.onSoundOff = (off) => { soundGate.hidden = !(off && touchScreen && !document.hidden); };
+$('soundOk').addEventListener('click', () => { soundGate.hidden = true; }); // the engine checks again after the tap
+document.addEventListener('visibilitychange', () => { if (document.hidden) soundGate.hidden = true; }); // checked again on return
+engine.checkSound();
 
 // Start loading the recorded piano now, so it is ready by the first key press.
 // An offline context decodes without the user gesture a live one needs.
