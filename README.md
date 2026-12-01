@@ -62,17 +62,23 @@ starts sound by itself.
     Twinkle Twinkle, Frère Jacques, Ode to Joy, the Jingle Bells chorus,
     the opening of Für Elise) with simple left hands, at normal playing
     tempo (they have no published tempo: typical values, chosen).
-  - **Pieces**: 25 complete piano pieces, both hands as written:
+  - **Pieces**: 34 complete piano pieces, both hands as written:
     - *Classical*, by G. Henle Verlag's level of difficulty (1–9; 1–3 is
       "easy"): Petzold's Minuets in G major and G minor, Burgmüller Op. 100
       nos. 1–2 (level 1); Schumann's Album for the Young nos. 1, 2, 3, 5 and
       Bach's Prelude in C (level 2); Schumann nos. 8 and 10, Clementi's
-      Sonatina Op. 36 no. 1 (1st movement) and Für Elise (level 3).
+      Sonatina Op. 36 no. 1 (1st movement) and Für Elise (level 3); Grieg's
+      Wedding Day at Troldhaugen and Chopin's Minute Waltz (level 6);
+      Mussorgsky's Gnomus, Ballet of the Unhatched Chicks and The Hut on
+      Hen's Legs, and Chopin's Fantaisie-Impromptu (level 7); Grieg's In the
+      Hall of the Mountain King (Grieg's own piano version) and Mussorgsky's
+      Promenade (not graded).
     - *Ragtime*, Scott Joplin: The Entertainer and Maple Leaf Rag (level 4),
       Sugar Cane, A Breeze from Alabama, Peacherine Rag, Search-Light Rag,
       Pineapple Rag and Sun Flower Slow Drag (with Scott Hayden).
     - *March*, John Philip Sousa: The Stars and Stripes Forever, The Liberty
-      Bell, The Washington Post and El Capitan.
+      Bell, The Washington Post and El Capitan; Tchaikovsky's March of the
+      Wooden Soldiers.
     Levels are Henle's only: pieces Henle has not graded are *Not graded*.
     Tempo is the score's metronome mark as typeset (the typesetter's where
     the composer gave none: Bach, Petzold, Clementi, Beethoven, Joplin and
@@ -332,7 +338,8 @@ The pieces come from the [Mutopia Project](https://www.mutopiaproject.org)
 (`scripts/library/pieces.json`: score paths at a pinned commit, style, Henle
 level and its source page where Henle graded the piece, and documented fixes:
 a typo in a score, a tempo LilyPond ignored, and old syntax current LilyPond
-rejects). The build stops if a score sets no tempo or if the tempo played is
+rejects). A score in several files is built with the files beside it
+(included ones are updated from the main file's version). The build stops if a score sets no tempo or if the tempo played is
 not one the score sets. Each piece's typesetter, source edition and licence
 are in `library.json`: public domain, or CC BY-SA 2.5/3.0 (the Schumann
 pieces, typeset by Philippe Hézaine, and Sousa's The Washington Post), whose

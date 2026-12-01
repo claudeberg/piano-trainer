@@ -11,7 +11,7 @@ score's, and the pickup comes from the score's first \\partial.
 Requirements: git, Python 3 with `pip install lilypond mido`.
 Run: python3 scripts/library/build.py   (from the repo root)
 """
-import json, re, subprocess, sys, tempfile
+import json, re, shutil, subprocess, sys, tempfile
 from fractions import Fraction
 from pathlib import Path
 
@@ -55,6 +55,11 @@ def partial(ly: str) -> Fraction:
 
 def convert(piece: dict, repo: Path, work: Path) -> dict:
     src = repo / piece['ly']
+    # The score's folder, for the files it includes (a score in several files); each piece in its own.
+    work = work / piece['id']
+    work.mkdir()
+    for f in [*src.parent.glob('*.ly'), *src.parent.glob('*.ily')]:
+        shutil.copy(f, work / f.name)
     ly_path = work / src.name
     text = src.read_text(errors='replace')
     for fix in piece.get('fixes', []):
@@ -64,9 +69,17 @@ def convert(piece: dict, repo: Path, work: Path) -> dict:
         text = text.replace(fix['from'], fix['to'])
     ly_path.write_text(text)
     bin_dir = Path(lilypond.executable()).parent
-    sh(str(bin_dir / 'convert-ly'), '-e', str(ly_path))
+    # Included files are updated too, from the main file's LilyPond version when they name none.
+    version = re.search(r'\\version\s+"([\d.]+)"', text)
+    for f in sorted(work.glob('*.ly')) + sorted(work.glob('*.ily')):
+        named = '\\version' in f.read_text(errors='replace')
+        if f != ly_path and not named and not version:
+            continue
+        sh(str(bin_dir / 'convert-ly'), '-e', *([] if named else [f'--from={version.group(1)}']), str(f))
     sh(str(lilypond.executable()), '-dno-print-pages', '-o', str(work / ly_path.stem), str(ly_path), cwd=work)
-    ly = ly_path.read_text(errors='replace')
+    # The score's text: the main file, then the files beside it it may include (header, notes, tempo).
+    others = sorted(f for f in set(work.glob('*.ly')) | set(work.glob('*.ily')) if f != ly_path)
+    ly = '\n'.join(f.read_text(errors='replace') for f in [ly_path, *others])
     mid = mido.MidiFile(work / piece['midi'])
 
     tracks = [t for t in mid.tracks if any(m.type == 'note_on' and m.velocity > 0 for m in t)]

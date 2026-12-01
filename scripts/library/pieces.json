@@ -307,6 +307,107 @@
           "why": "an old page-layout setting that current LilyPond rejects; layout only, the notes are unchanged"
         }
       ]
+    },
+    {
+      "id": "grieg-mountain-king",
+      "title": "In the Hall of the Mountain King",
+      "by": "Edvard Grieg",
+      "work": "Peer Gynt Suite No. 1, Op. 46 No. 4",
+      "style": "Classical",
+      "ly": "ftp/GriegE/O46/Dans_l_antre_du_roi_de_la_montagne/Dans_l_antre_du_roi_de_la_montagne.ly",
+      "midi": "Dans_l_antre_du_roi_de_la_montagne.midi"
+    },
+    {
+      "id": "grieg-troldhaugen",
+      "title": "Wedding Day at Troldhaugen",
+      "by": "Edvard Grieg",
+      "work": "Lyric Pieces Op. 65 No. 6",
+      "style": "Classical",
+      "level": 6,
+      "levelUrl": "https://www.henle.de/Lyric-Pieces-Volume-VIII-op.-65/HN-713",
+      "ly": "ftp/GriegE/O65/troldhaugen/troldhaugen.ly",
+      "midi": "troldhaugen.midi"
+    },
+    {
+      "id": "mussorgsky-promenade",
+      "title": "Promenade",
+      "by": "Modest Mussorgsky",
+      "work": "Pictures at an Exhibition",
+      "style": "Classical",
+      "ly": "ftp/MussorgskyM/pictures-at-an-exhibition/pictures-at-an-exhibition-lys/promenade-1.ly",
+      "midi": "promenade-1.midi"
+    },
+    {
+      "id": "mussorgsky-gnomus",
+      "title": "Gnomus",
+      "by": "Modest Mussorgsky",
+      "work": "Pictures at an Exhibition No. 1",
+      "style": "Classical",
+      "level": 7,
+      "levelUrl": "https://www.henle.de/Pictures-at-an-Exhibition/HN-477",
+      "ly": "ftp/MussorgskyM/pictures-at-an-exhibition/pictures-at-an-exhibition-lys/gnomus.ly",
+      "midi": "gnomus.midi"
+    },
+    {
+      "id": "mussorgsky-chicks",
+      "title": "Ballet of the Unhatched Chicks",
+      "by": "Modest Mussorgsky",
+      "work": "Pictures at an Exhibition No. 5",
+      "style": "Classical",
+      "level": 7,
+      "levelUrl": "https://www.henle.de/Pictures-at-an-Exhibition/HN-477",
+      "ly": "ftp/MussorgskyM/pictures-at-an-exhibition/pictures-at-an-exhibition-lys/ballet.ly",
+      "midi": "ballet.midi"
+    },
+    {
+      "id": "mussorgsky-baba-yaga",
+      "title": "The Hut on Hen's Legs (Baba Yaga)",
+      "by": "Modest Mussorgsky",
+      "work": "Pictures at an Exhibition No. 9",
+      "style": "Classical",
+      "level": 7,
+      "levelUrl": "https://www.henle.de/Pictures-at-an-Exhibition/HN-477",
+      "ly": "ftp/MussorgskyM/pictures-at-an-exhibition/pictures-at-an-exhibition-lys/baba.ly",
+      "midi": "baba.midi"
+    },
+    {
+      "id": "chopin-minute-waltz",
+      "title": "Minute Waltz",
+      "by": "Frédéric Chopin",
+      "work": "Waltz Op. 64 No. 1",
+      "style": "Classical",
+      "level": 6,
+      "levelUrl": "https://www.henle.de/Waltzes/HN-131",
+      "ly": "ftp/ChopinFF/O64/chopin_valse_op64_no1/chopin_valse_op64_no1-lys/chopin_valse_op64_no1.ly",
+      "midi": "chopin_valse_op64_no1.midi",
+      "fixes": [
+        {
+          "from": "\\applyMusic #unfold-repeats",
+          "to": "\\unfoldRepeats",
+          "all": true,
+          "why": "LilyPond 2.14 syntax that convert-ly does not update: unfold-repeats now takes arguments; \\unfoldRepeats is the same thing"
+        }
+      ]
+    },
+    {
+      "id": "chopin-fantaisie-impromptu",
+      "title": "Fantaisie-Impromptu",
+      "by": "Frédéric Chopin",
+      "work": "Op. 66",
+      "style": "Classical",
+      "level": 7,
+      "levelUrl": "https://www.henle.de/jp/Impromptus/HN-236",
+      "ly": "ftp/ChopinFF/O66/chopin_fantaisie-impromptu/chopin_fantaisie-impromptu.ly",
+      "midi": "chopin_fantaisie-impromptu.midi"
+    },
+    {
+      "id": "tchaikovsky-wooden-soldiers",
+      "title": "March of the Wooden Soldiers",
+      "by": "Pyotr Ilyich Tchaikovsky",
+      "work": "Album for the Young, Op. 39 No. 5",
+      "style": "March",
+      "ly": "ftp/TchaikovskyPI/O39/05MarchOfTheWoodenSoldiers/05MarchOfTheWoodenSoldiers.ly",
+      "midi": "05MarchOfTheWoodenSoldiers.midi"
     }
   ]
 }
