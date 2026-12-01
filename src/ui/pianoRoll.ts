@@ -18,9 +18,11 @@ import { MOTION_MS, easeOut } from './motion';
  *   double-tap empty  add a note there
  *   drag empty        scroll: up/down through time, sideways through the keys
  *   hold empty, drag  select notes in a rectangle
- * Mouse/trackpad: the same: dragging empty space scrolls, holding first (or
- * Shift / cmd / ctrl, or Multi) selects a rectangle; the wheel scrolls too.
- * Shift (or cmd/ctrl) adds to the selection: click toggles a note, drag adds a rectangle.
+ * Mouse/trackpad: the same: dragging empty space scrolls, and holding first
+ * selects a rectangle; the wheel scrolls too.
+ * Shift-drag selects a rectangle (a new selection); cmd/ctrl-drag or Multi adds one.
+ * Shift, cmd/ctrl or Multi: a click toggles a note. A tap on a selected note
+ * (not dragged) deselects it.
  * Two fingers: pinch up/down zooms time (the keys keep the keyboard's size).
  * Mouse wheel / trackpad scrolls both ways (shift+wheel sideways), ctrl+wheel zooms time.
  */
@@ -40,7 +42,7 @@ const MIN_PPB = 12;
 const MAX_PPB = 400;
 
 type Gesture =
-  | { kind: 'pending'; x0: number; y0: number; timer: number; add: boolean }
+  | { kind: 'pending'; x0: number; y0: number; timer: number; add: boolean; addBox: boolean; box: boolean }
   | { kind: 'scroll'; y0: number; scroll0: number; lastX: number }
   | { kind: 'marquee'; x0: number; y0: number; x: number; y: number; add: boolean }
   | { kind: 'move' | 'resize'; x0: number; y0: number; anchor: EditNote; midi0: number | null; moved: boolean; toggleOff: boolean; lastMidi: number }
@@ -193,8 +195,10 @@ export class PianoRoll {
     }
     if (this.pointers.size > 2) return;
 
-    // Shift (or cmd/ctrl) adds to the selection, like the Multi button.
+    // A click with Shift, cmd/ctrl or Multi toggles a note; a rectangle is added to the selection
+    // with cmd/ctrl or Multi, and Shift-drag selects a new one.
     const add = this.multi || e.shiftKey || e.metaKey || e.ctrlKey;
+    const addBox = this.multi || e.metaKey || e.ctrlKey;
     const hit = this.noteAt(p.x, p.y);
     if (hit) {
       const id = hit.note.id;
@@ -207,15 +211,15 @@ export class PianoRoll {
       this.preview(hit.note.midi);
       this.gesture = {
         kind: hit.zone, x0: p.x, y0: p.y, anchor: { ...hit.note }, midi0: this.keyAt(p.x)?.midi ?? null,
-        moved: false, toggleOff: add && wasSelected, lastMidi: hit.note.midi,
+        moved: false, toggleOff: wasSelected, lastMidi: hit.note.midi,
       };
       return;
     }
     const timer = window.setTimeout(() => {
-      if (this.gesture?.kind === 'pending') this.gesture = { kind: 'marquee', x0: p.x, y0: p.y, x: p.x, y: p.y, add };
+      if (this.gesture?.kind === 'pending') this.gesture = { kind: 'marquee', x0: p.x, y0: p.y, x: p.x, y: p.y, add: addBox };
       this.invalidate();
     }, HOLD_MS);
-    this.gesture = { kind: 'pending', x0: p.x, y0: p.y, timer, add };
+    this.gesture = { kind: 'pending', x0: p.x, y0: p.y, timer, add, addBox, box: addBox || e.shiftKey };
   }
 
   private move(e: PointerLike): void {
@@ -240,8 +244,8 @@ export class PianoRoll {
         if (Math.hypot(p.x - g.x0, p.y - g.y0) < SLOP) return;
         clearTimeout(g.timer);
         // Dragging empty space scrolls (finger or mouse); with Shift / cmd / ctrl or Multi it selects.
-        this.gesture = g.add
-          ? { kind: 'marquee', x0: g.x0, y0: g.y0, x: p.x, y: p.y, add: g.add }
+        this.gesture = g.box
+          ? { kind: 'marquee', x0: g.x0, y0: g.y0, x: p.x, y: p.y, add: g.addBox }
           : { kind: 'scroll', y0: g.y0, scroll0: this.scroll, lastX: g.x0 };
         this.move(e);
         return;

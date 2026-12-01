@@ -176,13 +176,14 @@ Quantize). A note selected by entering it keeps the input row.
   notes light their keys and, with **Add notes** on, are added at the green
   line like screen keys (notes struck together make a chord). Record turns it
   off; the take records its own source.
-- **Touch**: tap a note to select it (**Multi**, or Shift/⌘ with a keyboard,
-  adds/removes instead); drag it
+- **Touch**: tap a note to select it, tap it again to deselect it (**Multi**,
+  or Shift/⌘ with a keyboard, adds/removes instead); drag it
   to move in time and pitch; drag its top edge to change length; tap empty
   space to place the green line; double-tap to add a note; drag to scroll;
   hold then drag to select a rectangle; pinch up/down to zoom time. With a mouse
-  the same: dragging empty space scrolls, and holding first, Shift/⌘ or **Multi**
-  selects a rectangle; the wheel scrolls too. A note selected or moved is heard;
+  the same: dragging empty space scrolls, and holding first or Shift-dragging
+  selects a rectangle (a new selection); ⌘/Ctrl-drag or **Multi** adds a
+  rectangle to the selection; the wheel scrolls too. A note selected or moved is heard;
   several selected (rectangle, All) or moved are heard in time, for up to 2 s.
 - **Edit**: undo/redo, cut/copy/paste (at the green line), duplicate,
   delete, transpose ±1/±12, quantize to **Snap** (selection or whole song),
