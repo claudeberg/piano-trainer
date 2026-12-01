@@ -227,6 +227,8 @@ const BEND_TAU_S = 0.01;
 
 export class Synth {
   private voices = new Map<number, Voice>();
+  /** Released notes still fading out: the wheel bends them too (it bends everything sounding, as on a synth). */
+  private fading = new Set<Voice>();
   private out: GainNode;
   /** AudioContext time after which no voice is audible. */
   private quietAt = 0;
@@ -445,6 +447,7 @@ export class Synth {
   setWheel(semitones: number): void {
     this.wheel = semitones;
     for (const v of this.voices.values()) this.retune(v);
+    for (const v of this.fading) this.retune(v);
   }
 
   private retune(v: Voice): void {
@@ -475,5 +478,9 @@ export class Synth {
     const end = t + 5 * v.release;
     try { v.osc.stop(end); } catch { /* already stopped */ }
     this.quietAt = Math.max(this.quietAt, end);
+    if (v.until > t) { // still sounding (not already died away on its own)
+      this.fading.add(v);
+      v.osc.addEventListener('ended', () => this.fading.delete(v));
+    }
   }
 }
