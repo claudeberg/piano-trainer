@@ -14,6 +14,7 @@ import { SustainPedal } from './audio/sustain';
 import { bindPointers } from './ui/pointers';
 import { rangeFor } from './ui/layout';
 import { RangePicker } from './ui/rangePicker';
+import { KeyStrip, MIN_WHITE_PX, whitesOf, windowRange, clampWindow, follow, type KeyWindow } from './ui/keyWindow';
 import { TimingPanel } from './ui/timingPanel';
 import { Conductor } from './timing';
 import { midiToName } from './music/notes';
@@ -237,6 +238,8 @@ const keyboard = new Keyboard(
   },
   (midi) => {
     heldEarly.delete(midi);
+    // The window waited for the keys to be let go; this runs while the finger is still being released.
+    queueMicrotask(followNotes);
     editor.keyUp(midi); // recordings keep the key's length, not the pedal's
     if (pedal.sustaining) {
       // Rings on until the pedal ends it or it dies away (seconds -> ms; Infinity for organ-like sounds).
@@ -248,7 +251,7 @@ const keyboard = new Keyboard(
 );
 $('kbd').append(keyboard.el);
 
-const pedalBtn = $<HTMLButtonElement>('pedalBtn');
+const pedalSwitch = $<HTMLInputElement>('pedalBtn');
 const pedalPanel = new PedalPanel({
   wheel: (semitones) => engine.current?.setWheel(semitones),
   pedal: (down) => pedal.press(down),
@@ -257,15 +260,39 @@ const pedalPanel = new PedalPanel({
 $('play').prepend(pedalPanel.el);
 function showPedalPanel(): void {
   pedalPanel.el.hidden = !settings.pedalPanel;
-  pedalBtn.setAttribute('aria-pressed', String(settings.pedalPanel));
+  pedalSwitch.checked = settings.pedalPanel;
 }
-pedalBtn.addEventListener('click', () => {
-  settings.pedalPanel = !settings.pedalPanel;
+pedalSwitch.addEventListener('change', () => {
+  settings.pedalPanel = pedalSwitch.checked;
   saveSettings(settings);
   showPedalPanel();
 });
 showPedalPanel();
 
+
+// ---- sheets (song, settings, instrument builder): over the notes, never pushing the keyboard ----
+const songBtn = $<HTMLButtonElement>('songBtn');
+const settingsBtn = $<HTMLButtonElement>('settingsBtn');
+const songSheet = $('songSheet'), settingsSheet = $('settingsSheet');
+/** The open sheet, if any. */
+let sheet: HTMLElement | null = null;
+function openSheet(s: HTMLElement | null): void {
+  if (sheet && sheet !== s) {
+    if (sheet === builder.el) builder.hide(); else sheet.hidden = true;
+  }
+  sheet = s;
+  if (s === settingsSheet) timingPanel.show({ timing: settings.timing, marks: settings.timingMarks });
+  if (s && s !== builder.el) s.hidden = false;
+  songBtn.setAttribute('aria-pressed', String(s === songSheet));
+  settingsBtn.setAttribute('aria-pressed', String(s === settingsSheet));
+}
+songBtn.addEventListener('click', () => openSheet(sheet === songSheet ? null : songSheet));
+settingsBtn.addEventListener('click', () => openSheet(sheet === settingsSheet ? null : settingsSheet));
+for (const b of document.querySelectorAll<HTMLButtonElement>('.sheet [data-close]')) b.addEventListener('click', () => openSheet(null));
+// A tap on the notes (outside the open sheet) closes it.
+$('stage').addEventListener('pointerdown', (e) => {
+  if (sheet && !(e.target as HTMLElement).closest('.sheet')) openSheet(null);
+}, { capture: true });
 
 const keysBtn = $<HTMLButtonElement>('keys');
 const picker = new RangePicker(
@@ -275,7 +302,6 @@ const picker = new RangePicker(
 $('kbd').before(picker.el);
 picker.el.classList.add('practice'); // range picking is for practice; the editor has its own key controls
 
-const timingBtn = $<HTMLButtonElement>('timingBtn');
 const timingPanel = new TimingPanel(
   (c) => {
     settings.timing = c.timing;
@@ -285,10 +311,10 @@ const timingPanel = new TimingPanel(
     kick();
     render();
   },
-  () => { timingPanel.hide(); timingBtn.setAttribute('aria-pressed', 'false'); },
+  () => openSheet(null),
 );
-$('kbd').before(timingPanel.el);
-timingPanel.el.classList.add('practice', 'song-only'); // timing rules judge a song
+$('timingHost').append(timingPanel.el);
+timingPanel.el.classList.add('embedded'); // part of the settings sheet (no Done of its own)
 
 // ---- song clock: one animation loop advances the conductor and redraws the notes ----
 let raf = 0;
@@ -338,15 +364,69 @@ function songRange(): [number, number] {
 }
 
 /** Show the keyboard range from settings: fitted to the song, or the user's fixed range. */
+// ---- keys shown: the chosen range, or a finger-sized window of it with a strip to move along ----
+/** The range chosen (fitted to the song, or set under Keys). */
+let fullRange: [number, number] = [48, 71];
+/** The part of it shown when it does not fit at MIN_WHITE_PX per white key; null: all of it. */
+let keyWin: KeyWindow | null = null;
+let shownRange = '';
+const strip = new KeyStrip((w) => { keyWin = w; showKeys(); });
+$('kbd').before(strip.el);
+strip.el.classList.add('practice'); // the editor has its own way through the keys
+
+/** Notes the player is to play now (the window keeps them on screen). */
+function notesDue(): number[] {
+  const step = session.current;
+  return step ? step.events.filter((e) => !session.isPlayed(e.midi)).map((e) => e.midi) : [];
+}
+
+/** How many white keys fit; whether the range needs a window, and where it starts. */
+function fitWindow(): void {
+  const whites = whitesOf(...fullRange);
+  const avail = keyboard.el.clientWidth || $('kbd').clientWidth;
+  const fit = Math.max(7, Math.floor(avail / MIN_WHITE_PX));
+  if (!avail || whites.length <= fit) { keyWin = null; return; }
+  // First fit: around middle C (or the range's middle); then the notes due pull it along.
+  const centre = whites.indexOf(60) >= 0 ? whites.indexOf(60) : whites.length / 2;
+  const w = keyWin ? { start: keyWin.start, count: fit } : { start: centre - fit / 2, count: fit };
+  keyWin = follow(whites, clampWindow(whites, w), notesDue());
+}
+
+/** Show the window (or the whole range) on the keys, the notes and the strip. */
+function showKeys(): void {
+  const whites = whitesOf(...fullRange);
+  const [lo, hi] = keyWin ? windowRange(whites, keyWin) : fullRange;
+  strip.el.hidden = !keyWin;
+  if (keyWin) strip.set(...fullRange, keyWin);
+  if (shownRange === `${lo}-${hi}`) return;
+  shownRange = `${lo}-${hi}`;
+  keyboard.setRange(lo, hi);
+  falling.setRange(lo, hi);
+  rising.setRange(lo, hi);
+}
+
+/** Keep the notes due on screen (not while a key is held: moving the keys would release it). */
+function followNotes(): void {
+  if (!keyWin || keyboard.pressed || editor.active) return;
+  const w = follow(whitesOf(...fullRange), keyWin, notesDue());
+  if (w.start === keyWin.start) return;
+  keyWin = w;
+  showKeys();
+}
+
+new ResizeObserver(() => { if (editor.active) return; fitWindow(); showKeys(); }).observe($('kbd'));
+
 function applyRange(): void {
   const fitted = songRange();
   picker.setFitted(fitted);
   const [lo, hi] = settings.keys.fit ? fitted : [settings.keys.low, settings.keys.high];
   const hands = handsOf(settings.hands);
   const events = song.events.filter((e) => hands.has(e.hand));
-  keyboard.setRange(lo, hi);
-  falling.setRange(lo, hi);
-  rising.setRange(lo, hi);
+  fullRange = [lo, hi];
+  keyWin = null;
+  shownRange = '';
+  fitWindow();
+  showKeys();
   // Notes outside the shown keys cannot be seen or tapped: say so.
   const notes = events.map((e) => e.midi);
   const min = Math.min(...notes), max = Math.max(...notes);
@@ -390,6 +470,7 @@ function render(): void {
   const targets = new Map<number, Hand>();
   if (step) for (const e of step.events) if (!session.isPlayed(e.midi)) targets.set(e.midi, e.hand);
   keyboard.setTargets(targets);
+  followNotes();
   const played = new Set(step?.events.filter((e) => session.isPlayed(e.midi)).map((e) => e.midi));
   falling.setPosition(step?.events ?? [], step?.start ?? Infinity, played);
   shownStep = session.position;
@@ -407,6 +488,8 @@ function render(): void {
   $('resetCal').hidden = !calibrated || useNeural();
   calBtn.hidden = useNeural();
   handBtns.forEach((b) => b.setAttribute('aria-checked', String(b.dataset.hands === settings.hands)));
+  $('songTitle').textContent = song.title;
+  $('songHands').textContent = ` · ${{ L: 'Left', R: 'Right', LR: 'Both' }[settings.hands]}`;
   listenBtn.setAttribute('aria-pressed', String(mode === 'listen'));
   calBtn.setAttribute('aria-pressed', String(mode === 'calibrate'));
   $('meter').hidden = !engine.micRunning;
@@ -634,7 +717,7 @@ const editor = new EditorPanel({
     document.body.classList.remove('editing');
     selectSong(u.id);
   },
-  setKeys: (lo, hi) => { keyboard.setRange(lo, hi); keyboard.setTargets(new Map()); },
+  setKeys: (lo, hi) => { shownRange = ''; keyboard.setRange(lo, hi); keyboard.setTargets(new Map()); },
   error: showError,
   listen: startListening,
   stopListening,
@@ -752,18 +835,13 @@ const builder = new InstrumentPanel({
     fillSoundList();
     builder.show(soundOf(DEFAULT_SOUND)!, false);
   },
-  done: () => { builder.hide(); soundEditBtn.setAttribute('aria-pressed', 'false'); },
+  done: () => openSheet(null),
 });
-$('kbd').before(builder.el);
-builder.el.classList.add('practice'); // the editor has no sound choice of its own
+$('stage').append(builder.el);
+builder.el.classList.add('practice', 'sheet'); // the editor has no sound choice of its own
 soundEditBtn.addEventListener('click', () => {
-  if (builder.el.hidden) {
-    builder.show(soundOf(settings.sound)!, isOwnSound(settings.sound));
-    soundEditBtn.setAttribute('aria-pressed', 'true');
-  } else {
-    builder.hide();
-    soundEditBtn.setAttribute('aria-pressed', 'false');
-  }
+  openSheet(builder.el);
+  builder.show(soundOf(settings.sound)!, isOwnSound(settings.sound));
 });
 
 fillSoundList();
@@ -787,8 +865,17 @@ octaveBox.addEventListener('change', () => {
   session.options.ignoreOctave = octaveBox.checked;
   saveSettings(settings);
 });
+const restartBtn = $<HTMLButtonElement>('restart');
+let restartTimer = 0;
+function offerRestart(show: boolean): void {
+  restartBtn.hidden = !show;
+  $('readoutBtn').setAttribute('aria-expanded', String(show));
+  clearTimeout(restartTimer);
+  if (show) restartTimer = window.setTimeout(() => offerRestart(false), 4000);
+}
+$('readoutBtn').addEventListener('click', () => offerRestart(restartBtn.hidden !== false));
 const restart = () => { session.restart(); conductor.restart(); makeDriver(); render(); };
-$('restart').addEventListener('click', restart);
+restartBtn.addEventListener('click', () => { offerRestart(false); restart(); });
 $('again').addEventListener('click', restart);
 const listenSel = $<HTMLSelectElement>('listenWith');
 listenSel.value = settings.listener;
@@ -801,7 +888,7 @@ listenSel.addEventListener('change', () => {
   else render();
 });
 listenBtn.addEventListener('click', () => void setMode(mode === 'listen' ? 'idle' : 'listen'));
-calBtn.addEventListener('click', () => void setMode(mode === 'calibrate' ? 'idle' : 'calibrate'));
+calBtn.addEventListener('click', () => { openSheet(null); void setMode(mode === 'calibrate' ? 'idle' : 'calibrate'); });
 recBtn.addEventListener('click', record);
 function showRecSource(): void {
   for (const b of recSrcBtns) b.setAttribute('aria-checked', String(b.dataset.rec === settings.recSource));
@@ -812,15 +899,11 @@ recSrcBtns.forEach((b) => b.addEventListener('click', () => {
   showRecSource();
 }));
 showRecSource();
-timingBtn.addEventListener('click', () => {
-  if (timingPanel.el.hidden) {
-    timingPanel.show({ timing: settings.timing, marks: settings.timingMarks });
-    timingBtn.setAttribute('aria-pressed', 'true');
-  } else { timingPanel.hide(); timingBtn.setAttribute('aria-pressed', 'false'); }
-});
 keysBtn.addEventListener('click', () => {
-  if (picker.el.hidden) { picker.show(settings.keys, songRange()); keysBtn.setAttribute('aria-pressed', 'true'); }
-  else { picker.hide(); keysBtn.setAttribute('aria-pressed', 'false'); }
+  // The range picker sits right above the keys it changes.
+  openSheet(null);
+  picker.show(settings.keys, songRange());
+  keysBtn.setAttribute('aria-pressed', 'true');
 });
 $('resetCal').addEventListener('click', () => {
   saveTemplates(null);

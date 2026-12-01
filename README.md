@@ -10,6 +10,18 @@ microphone. Record what you play, on screen or on a real piano, into songs you c
 
 ## Use
 
+The top bar holds what is used all the time: the **song** button (song,
+hands, ✎ edit, ＋ new song), **🎤 Listen**, **● Record** and **⚙ Settings**
+(sound, instrument builder, bend wheel and pedal, keys shown, timing, any
+octave, listener, calibration, record source). Both open as sheets over the
+notes; the keyboard stays where it is and playable. Progress and mistakes sit
+on the notes, top left: tap them for **↺ Restart**.
+
+The keyboard's height follows its key width (3.5 white keys, 120–200 px), and
+keys are never narrower than a finger (36 px): when the keys chosen do not fit,
+a strip above the keyboard shows them all with the part shown outlined. Drag or
+tap it to move along; in a song it follows the notes to play.
+
 - **Free play** (first in the song list, and the default): no song, just
   play. Each note rises up from its key while held and floats away, its
   length the time it was held: blue from the screen keys, green from the

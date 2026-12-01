@@ -12,33 +12,14 @@
     <title>Piano Trainer</title>
   </head>
   <body>
-    <header class="bar practice">
-      <select id="song" aria-label="Song"></select>
-      <button id="edit" type="button" class="icon song-only" title="Edit this song (built-in songs are copied first)" aria-label="Edit song">✎</button>
-      <button id="newSong" type="button" class="icon" title="New empty song" aria-label="New song">＋</button>
-      <div class="seg song-only" role="radiogroup" aria-label="Hands">
-        <button type="button" data-hands="L" role="radio">Left</button>
-        <button type="button" data-hands="R" role="radio">Right</button>
-        <button type="button" data-hands="LR" role="radio">Both</button>
-      </div>
-      <button id="restart" type="button" class="song-only">Restart</button>
-      <label class="toggle song-only"><input id="octave" type="checkbox" /> Any octave</label>
-      <button id="timingBtn" type="button" aria-pressed="false" class="song-only">Timing</button>
-      <button id="keys" type="button" aria-pressed="false">Keys</button>
-      <button id="pedalBtn" type="button" aria-pressed="false" title="Show the bend wheel and the pedal">Pedal</button>
-      <select id="sound" aria-label="Sound"></select>
-      <button id="soundEdit" type="button" class="icon" aria-pressed="false" title="Instrument builder: edit this sound or make your own" aria-label="Instrument builder">🎛</button>
-      <button id="listen" type="button" aria-pressed="false" class="push-right">🎤 Listen</button>
-      <select id="listenWith" aria-label="Listener" title="What listens to the piano, when practising and recording">
-        <option value="builtin">Built-in listener</option>
-        <option value="neural">Neural listener (54 MB)</option>
-      </select>
-      <button id="calibrate" type="button" aria-pressed="false" class="song-only">Calibrate</button>
-      <button id="record" type="button" title="Record what you play into a new song">● Record</button>
-      <div class="seg" role="radiogroup" aria-label="Record from">
-        <button type="button" data-rec="keys" role="radio" title="Record the on-screen keyboard">Screen</button>
-        <button type="button" data-rec="mic" role="radio" title="Record a real piano through the microphone">Piano</button>
-      </div>
+    <!-- Practice: the top bar holds what is used all the time; everything else is in the two sheets. -->
+    <header class="bar practice top">
+      <button id="songBtn" type="button" class="song-btn" aria-haspopup="dialog" aria-pressed="false" title="Song, hands, edit, new song">
+        <span id="songTitle" class="song-title"></span><span id="songHands" class="song-hands song-only"></span><span class="chev" aria-hidden="true">▾</span>
+      </button>
+      <button id="listen" type="button" class="icon listen" aria-pressed="false" aria-label="Listen to the piano" title="Listen to the piano">🎤<span id="meter" class="meter" hidden aria-hidden="true"><span id="level" class="level"></span></span></button>
+      <button id="record" type="button" class="icon rec" aria-label="Record" title="Record what you play into a new song">●</button>
+      <button id="settingsBtn" type="button" class="icon" aria-haspopup="dialog" aria-pressed="false" aria-label="Settings" title="Settings">⚙</button>
     </header>
 
     <header class="bar editor">
@@ -95,17 +76,6 @@
     <!-- Its own line: it says what keys and the microphone are doing, so it must not scroll out of sight. -->
     <p id="edInfo" class="edinfo editor"></p>
 
-    <section class="status practice">
-      <span id="progress" class="song-only"></span>
-      <span id="mistakes" class="song-only"></span>
-      <span id="missed" class="song-only" hidden></span>
-      <span id="mode" class="mode"></span>
-      <div id="meter" class="meter" hidden aria-hidden="true"><div id="level" class="level"></div></div>
-      <span id="outside" class="outside" hidden></span>
-      <span id="calib" class="calib"></span>
-      <button id="resetCal" type="button" class="link" hidden>Reset calibration</button>
-      <span id="build" class="build"></span>
-    </section>
 
 
     <p id="error" class="error" hidden></p>
@@ -113,6 +83,71 @@
     <div id="play" class="play">
     <div class="playcol">
     <main id="stage" class="stage">
+      <!-- Over the notes, top left: where the song is, and what the app is doing. -->
+      <div class="readout practice">
+        <div class="readout-row song-only">
+          <button id="readoutBtn" type="button" class="readout-btn" aria-expanded="false" title="Restart">
+            <span id="progress"></span><span id="mistakes"></span><span id="missed" hidden></span>
+          </button>
+          <button id="restart" type="button" class="restart" hidden>↺ Restart</button>
+        </div>
+        <span id="mode" class="mode"></span>
+        <span id="outside" class="outside" hidden></span>
+      </div>
+
+      <section id="songSheet" class="sheet practice" role="dialog" aria-label="Song" hidden>
+        <div class="sheet-head"><h2>Song</h2><button type="button" class="primary" data-close>Done</button></div>
+        <label class="sheet-row"><span>Song</span><select id="song" aria-label="Song"></select></label>
+        <div class="sheet-row song-only"><span>Hands</span>
+          <div class="seg" role="radiogroup" aria-label="Hands">
+            <button type="button" data-hands="L" role="radio">Left</button>
+            <button type="button" data-hands="R" role="radio">Right</button>
+            <button type="button" data-hands="LR" role="radio">Both</button>
+          </div>
+        </div>
+        <div class="sheet-actions">
+          <button id="edit" type="button" class="song-only" title="Edit this song (built-in songs are copied first)">✎ Edit song</button>
+          <button id="newSong" type="button" title="New empty song">＋ New song</button>
+        </div>
+      </section>
+
+      <section id="settingsSheet" class="sheet practice" role="dialog" aria-label="Settings" hidden>
+        <div class="sheet-head"><h2>Settings</h2><button type="button" class="primary" data-close>Done</button></div>
+        <div class="sheet-cols">
+          <div>
+            <h3>Sound</h3>
+            <label class="sheet-row"><span>Instrument</span><select id="sound" aria-label="Sound"></select></label>
+            <div class="sheet-row"><span>Your own instrument</span><button id="soundEdit" type="button" aria-pressed="false" title="Instrument builder: edit this sound or make your own">🎛 Edit instrument</button></div>
+            <label class="sheet-row"><span>Bend wheel and pedal</span><input id="pedalBtn" type="checkbox" class="switch" /></label>
+            <h3>Keyboard</h3>
+            <div class="sheet-row"><span>Keys shown</span><button id="keys" type="button" aria-pressed="false">Choose keys</button></div>
+          </div>
+          <div>
+            <div class="song-only">
+              <h3>Practice</h3>
+              <label class="sheet-row"><span>Any octave counts</span><input id="octave" type="checkbox" class="switch" /></label>
+              <div id="timingHost"></div>
+            </div>
+            <h3>Microphone</h3>
+            <label class="sheet-row"><span>Listener</span>
+              <select id="listenWith" aria-label="Listener" title="What listens to the piano, when practising and recording">
+                <option value="builtin">Built-in</option>
+                <option value="neural">Neural (54 MB)</option>
+              </select>
+            </label>
+            <div class="sheet-row song-only"><span>Tune to your piano <span id="calib" class="calib"></span></span>
+              <span><button id="resetCal" type="button" class="link" hidden>Reset</button> <button id="calibrate" type="button" aria-pressed="false">Calibrate</button></span></div>
+            <div class="sheet-row"><span>Record from</span>
+              <div class="seg" role="radiogroup" aria-label="Record from">
+                <button type="button" data-rec="keys" role="radio" title="Record the on-screen keyboard">Screen</button>
+                <button type="button" data-rec="mic" role="radio" title="Record a real piano through the microphone">Piano</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p id="build" class="build"></p>
+      </section>
+
       <div id="done" class="done practice song-only" hidden>
         <p id="doneText"></p>
         <button id="again" type="button">Play again</button>

@@ -13,6 +13,15 @@ const MARK_MS = 700;
 export const BEND_RANGE = 2;
 /** White-key width (CSS px) below which only the Cs are labelled: a "C4" label at 13 px is ~18 px wide. */
 const LABEL_MIN_PX = 22;
+/**
+ * Keyboard height from the key width, not the screen: a finger touches only the
+ * front of a key. 3.5 white-key widths, within 120-200 CSS px: at 120 px the
+ * black keys (62 %) are 74 px long and the white keys show 46 px below them,
+ * both above Apple's 44 pt minimum touch target.
+ */
+const HEIGHT_PER_WHITE = 3.5;
+const HEIGHT_MIN_PX = 120;
+const HEIGHT_MAX_PX = 200;
 /** Vertical travel (CSS px) that does not bend, so a sideways slide with a wobbly finger stays in tune. */
 const BEND_DEAD_PX = 10;
 
@@ -32,6 +41,9 @@ const BEND_DEAD_PX = 10;
 export class Keyboard {
   readonly el: HTMLElement;
   private keys = new Map<number, HTMLElement>();
+  /** True while a finger (or the mouse) holds a key: changing the range now would release it. */
+  get pressed(): boolean { return this.fingers.size > 0; }
+
   /** White keys in the current range (their width decides how many keys are labelled). */
   private whites = 1;
   private targets = new Map<number, Hand>();
@@ -199,12 +211,18 @@ export class Keyboard {
   }
 
   /**
-   * Narrow keys (many keys on a small screen): only the Cs keep their name
+   * Fit to the key width: the keyboard's height (see HEIGHT_PER_WHITE), and
+   * with narrow keys (many keys on a small screen) only the Cs keep their name
    * (C4...), 7 keys apart so they never overlap; keys lit up still show theirs.
    */
   private fitLabels(): void {
     const w = this.el.clientWidth / this.whites;
-    this.el.classList.toggle('c-labels', w > 0 && w < LABEL_MIN_PX);
+    if (!(w > 0)) return; // not laid out (hidden)
+    this.el.classList.toggle('c-labels', w < LABEL_MIN_PX);
+    const h = Math.round(Math.max(HEIGHT_MIN_PX, Math.min(HEIGHT_MAX_PX, w * HEIGHT_PER_WHITE)));
+    this.el.style.height = `${h}px`;
+    // The pedal beside the keys matches their height.
+    document.documentElement.style.setProperty('--keys-h', `${h}px`);
   }
 
   /** Keys to press now, coloured by hand. */
