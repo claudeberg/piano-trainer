@@ -12,7 +12,7 @@ import { buildSteps, type Hand, type NoteEvent as ScoreEvent } from '../src/musi
 import { SONGS } from '../src/music/songs';
 import { SAMPLE_RATE } from '../vendor/piano-listener/src/nmf/spectrum';
 import { FIXTURES, haveFixtures, decode, readMidiNotes, onsetF1, SalamanderPiano } from './real';
-import { performance } from './listen.helpers';
+import { performance, LISTEN_SONGS } from './listen.helpers';
 import * as H from './listen.room.helpers';
 
 const MODEL = join(FIXTURES, 'amt');
@@ -85,7 +85,7 @@ describe.runIf(haveModel)('neural listener (piano-listener realtime model)', { t
   const both = new Set<Hand>(['L', 'R']);
   const right = new Set<Hand>(['R']);
 
-  for (const song of SONGS) {
+  for (const song of LISTEN_SONGS) {
     // Known limit, kept to measure progress: in Ode to Joy the model misses
     // C3 struck with C4 at 6.62 s (it reports only the C4), and this open-loop
     // simulation does not replay a missed note, so it stays at step 8 and every

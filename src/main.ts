@@ -1,5 +1,5 @@
 import './style.css';
-import { SONGS, FREE_PLAY, DEFAULT_BPM, type Song } from './music/songs';
+import { SONGS, SONG_SOURCES, LEVELS, FREE_PLAY, DEFAULT_BPM, type Song } from './music/songs';
 import { buildSteps, type Hand } from './music/score';
 import {
   loadUserSongs, saveUserSongs, toSong, copyOf, newSongId,
@@ -38,7 +38,7 @@ import type { NoteOnset } from '../vendor/piano-listener/src/nmf/noteDetector';
 disableZoom();
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const songSel = $<HTMLSelectElement>('song');
+const songList = $('songList');
 const octaveBox = $<HTMLInputElement>('octave');
 const listenBtn = $<HTMLButtonElement>('listen');
 const calBtn = $<HTMLButtonElement>('calibrate');
@@ -100,18 +100,44 @@ const findSong = (id: string): Song | undefined => {
 };
 const isFree = () => song.id === FREE_PLAY.id;
 
+/**
+ * The song library: Free play, every built-in song with a button per level
+ * it is arranged for, then the user's own songs. Choosing one loads it.
+ */
 function fillSongList(): void {
-  songSel.replaceChildren(new Option(FREE_PLAY.title, FREE_PLAY.id));
-  const group = (label: string, list: { id: string; title: string }[]) => {
-    if (!list.length) return;
-    const g = document.createElement('optgroup');
-    g.label = label;
-    for (const x of list) g.append(new Option(x.title, x.id));
-    songSel.append(g);
+  const choice = (label: string, id: string, title?: string) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    if (title) b.title = title;
+    b.setAttribute('aria-pressed', String(id === song.id));
+    b.addEventListener('click', () => selectSong(id));
+    return b;
   };
-  group('Songs', SONGS);
-  group('My songs', userSongs);
-  songSel.value = song.id;
+  const row = (name: string, by: string | null, buttons: HTMLButtonElement[], current: boolean) => {
+    const r = document.createElement('div');
+    r.className = 'lib-row' + (current ? ' current' : '');
+    const n = document.createElement('div');
+    n.className = 'lib-name';
+    n.append(Object.assign(document.createElement('span'), { textContent: name }));
+    if (by) n.append(Object.assign(document.createElement('small'), { textContent: by }));
+    const seg = document.createElement('div');
+    seg.className = 'seg lib-levels';
+    seg.append(...buttons);
+    r.append(n, seg);
+    return r;
+  };
+  const heading = (text: string) => Object.assign(document.createElement('h3'), { textContent: text });
+  const out: HTMLElement[] = [row(FREE_PLAY.title, 'Play anything; what you play rises up the screen', [choice('Play', FREE_PLAY.id)], isFree()), heading('Songs')];
+  for (const src of SONG_SOURCES) {
+    const levels = LEVELS.map((l) => ({ l, s: SONGS.find((x) => x.source === src.id && x.level === l.id) })).filter((x) => x.s);
+    out.push(row(src.title, src.by, levels.map(({ l, s }) => choice(l.title, s!.id, `${src.title}, ${l.title.toLowerCase()} left hand`)), song.source === src.id));
+  }
+  if (userSongs.length) {
+    out.push(heading('My songs'));
+    for (const u of userSongs) out.push(row(u.title, null, [choice('Play', u.id)], u.id === song.id));
+  }
+  songList.replaceChildren(...out);
 }
 
 function persistSongs(): void {
@@ -349,7 +375,6 @@ function loadSong(s: Song): void {
   song = s;
   document.body.classList.toggle('free', isFree());
   if (!isFree()) rising.clear();
-  songSel.value = s.id;
   const hands = handsOf(settings.hands);
   session = new PracticeSession(buildSteps(s.events, hands), { ignoreOctave: settings.ignoreOctave });
   conductor = new Conductor(session, s.bpm, s.beatsPerBar, settings.timing, onMissed);
@@ -855,7 +880,6 @@ soundSel.addEventListener('change', () => {
   previewSound();
 });
 
-songSel.addEventListener('change', () => selectSong(songSel.value));
 handBtns.forEach((b) => b.addEventListener('click', () => {
   settings.hands = b.dataset.hands as HandChoice;
   saveSettings(settings);

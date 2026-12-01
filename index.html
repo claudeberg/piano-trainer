@@ -97,7 +97,6 @@
 
       <section id="songSheet" class="sheet practice" role="dialog" aria-label="Song" hidden>
         <div class="sheet-head"><h2>Song</h2><button type="button" class="primary" data-close>Done</button></div>
-        <label class="sheet-row"><span>Song</span><select id="song" aria-label="Song"></select></label>
         <div class="sheet-row song-only"><span>Hands</span>
           <div class="seg" role="radiogroup" aria-label="Hands">
             <button type="button" data-hands="L" role="radio">Left</button>
@@ -109,6 +108,8 @@
           <button id="edit" type="button" class="song-only" title="Edit this song (built-in songs are copied first)">✎ Edit song</button>
           <button id="newSong" type="button" title="New empty song">＋ New song</button>
         </div>
+        <!-- Song library: every song with its levels, then the user's own (filled by main.ts). -->
+        <div id="songList" class="song-list" aria-label="Song library"></div>
       </section>
 
       <section id="settingsSheet" class="sheet practice" role="dialog" aria-label="Settings" hidden>
