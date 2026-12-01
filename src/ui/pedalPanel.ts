@@ -83,6 +83,9 @@ const MODE_LABEL: Record<PedalMode, string> = { sustain: 'Sustain', mute: 'Mute'
 
 export class PedalPanel {
   readonly el: HTMLElement;
+  /** The ribbed drum seen through the wheel's slot (its ribs roll with the bend). */
+  private readonly drum: HTMLElement;
+  /** The notch on the drum that marks the centre (follows the bend). */
   private readonly thumb: HTMLElement;
   private readonly sustain: DepthPedal;
   private readonly modeBtns: HTMLButtonElement[];
@@ -95,9 +98,13 @@ export class PedalPanel {
     const wheel = document.createElement('div');
     wheel.className = 'wheel';
     wheel.title = 'Pitch bend: drag up or down';
+    // A pitch wheel seen from the front: a drum in a slot, ribbed, shaded round, with a centre notch.
+    this.drum = document.createElement('div');
+    this.drum.className = 'wheel-drum';
     this.thumb = document.createElement('div');
     this.thumb.className = 'wheel-thumb';
-    wheel.append(this.thumb);
+    this.drum.append(this.thumb);
+    wheel.append(this.drum);
 
     const wah = new DepthPedal('effect', 'Wah: touch and slide; top is heel (dark), bottom is toe (bright)', (d) => h.wah(d));
     wah.text = 'Wah';
@@ -128,21 +135,21 @@ export class PedalPanel {
         e.preventDefault();
         if (this.wheelTouch) return; // one finger on the wheel
         this.wheelTouch = { id: e.pointerId, y0: e.clientY };
-        this.thumb.classList.remove('spring');
+        wheel.classList.remove('spring');
       },
       move: (e) => {
         const t = this.wheelTouch;
         if (t?.id !== e.pointerId) return;
         const half = wheel.getBoundingClientRect().height / 2;
         const st = Math.max(-BEND_RANGE, Math.min(BEND_RANGE, (-(e.clientY - t.y0) / half) * BEND_RANGE));
-        this.showWheel(st, half);
+        this.showWheel(st);
         h.wheel(st);
       },
       up: (e) => {
         if (this.wheelTouch?.id !== e.pointerId) return;
         this.wheelTouch = null;
-        this.thumb.classList.add('spring');
-        this.showWheel(0, 0);
+        wheel.classList.add('spring');
+        this.showWheel(0);
         h.wheel(0);
       },
     });
@@ -154,9 +161,11 @@ export class PedalPanel {
     for (const b of this.modeBtns) b.setAttribute('aria-checked', String(b.dataset.mode === mode));
   }
 
-  /** Thumb offset: full travel (to the wheel's edge) at ±BEND_RANGE. */
-  private showWheel(semitones: number, half: number): void {
-    const travel = Math.max(0, half - this.thumb.offsetHeight / 2);
-    this.thumb.style.transform = `translateY(${(-semitones / BEND_RANGE) * travel}px)`;
+  /** Notch and ribs: full travel (to the drum's edge) at ±BEND_RANGE. */
+  private showWheel(semitones: number): void {
+    const travel = Math.max(0, this.drum.clientHeight / 2 - this.thumb.offsetHeight / 2);
+    const y = (-semitones / BEND_RANGE) * travel;
+    this.thumb.style.transform = `translateY(${y}px)`;
+    this.drum.style.backgroundPositionY = `${y}px`; // the ribs roll with the notch
   }
 }

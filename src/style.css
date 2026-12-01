@@ -159,23 +159,33 @@ body:not(.editing) .roll { display: none; }
 }
 .pedals[hidden] { display: none; }
 .wheel {
+  /* The slot the wheel turns in. */
   position: relative;
   flex: 1;
   min-height: 120px;
   border-radius: 12px;
-  background: linear-gradient(#262a35, #1b1e26 50%, #262a35);
+  background: #0d0f13;
   border: 1px solid #3a4050;
+  box-shadow: inset 0 2px 6px #000c;
   touch-action: none;
   overflow: hidden;
 }
-.wheel::before { /* centre line */
-  content: ''; position: absolute; left: 6px; right: 6px; top: 50%; border-top: 1px solid #ffffff26;
+/* The drum: fine ribs across it that roll as it turns, shaded dark toward the
+   top and bottom where it curves away, with a light notch marking centre. */
+.wheel-drum {
+  position: absolute; inset: 6px 9px; border-radius: 9px; overflow: hidden;
+  background: repeating-linear-gradient(to bottom, #4a5060 0 2px, #2b2f39 2px 6px);
+}
+.wheel-drum::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(to bottom, #000e 0%, #0006 22%, #fff1 50%, #0006 78%, #000e 100%);
 }
 .wheel-thumb {
-  position: absolute; left: 4px; right: 4px; top: calc(50% - 22px); height: 44px;
-  border-radius: 9px; background: #4a5163; box-shadow: inset 0 1px #ffffff30;
+  position: absolute; left: 0; right: 0; top: calc(50% - 4px); height: 8px; z-index: 1;
+  background: #e4e7ee; box-shadow: 0 0 4px #0008;
 }
-.wheel-thumb.spring { transition: transform 120ms ease-out; }
+.wheel.spring .wheel-thumb { transition: transform 120ms ease-out; }
+.wheel.spring .wheel-drum { transition: background-position 120ms ease-out; }
 .pedal {
   flex: 0 0 var(--keys-h, 160px); /* as tall as the keys (set by Keyboard) */
   display: flex; align-items: flex-end; justify-content: center;
