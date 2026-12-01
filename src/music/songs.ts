@@ -116,8 +116,9 @@ export const SONG_SOURCES: SongSource[] = [
   },
 ];
 
-export const SONGS: Song[] = SONG_SOURCES.map((s) => {
-  const lengths = barLengths(s.rh);
+/** A song written in the format of score.ts; its bars are the right hand's (the left hand's where the right is empty). */
+export function songFromSource(s: SongSource): Song {
+  const lengths = barLengths(s.rh.trim() ? s.rh : s.lh);
   const barStarts: number[] = [];
   lengths.reduce((t, len) => (barStarts.push(t), t + len), 0);
   return {
@@ -128,7 +129,9 @@ export const SONGS: Song[] = SONG_SOURCES.map((s) => {
     beatsPerBar: s.beatsPerBar,
     bpm: s.bpm,
   };
-});
+}
+
+export const SONGS: Song[] = SONG_SOURCES.map(songFromSource);
 
 /**
  * Free play: no notes to follow. Shown first in the song list and the

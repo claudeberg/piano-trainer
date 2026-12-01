@@ -1,0 +1,180 @@
+{
+  "about": "Melodies (right hand only) from the music21 corpus (pip install music21==10.5.2): the Essen Folksong Collection's children's songs (kinder0.abc; ABC by Seymour Schlien; distributed for non-commercial use, see essenFolksong/license.txt), Ryan's Mammoth Collection (1883; ABC contributed to the Ryan's Mammoth project) and Colonial and Civil War American Fife Music (ABC tidied by Jack Campin, 2000). Each is moved to the key with the fewest black keys (most to C major), as build_songs.py says. The sources give no tempo: bpm is chosen (a usual playing tempo), in beats of the time signature's denominator.",
+  "music21": "10.5.2",
+  "songs": [
+    {
+      "id": "kinder-alle-meine-entchen",
+      "title": "Alle meine Entchen",
+      "category": "children",
+      "file": "essenFolksong/kinder0.abc",
+      "number": 149,
+      "bpm": 112
+    },
+    {
+      "id": "kinder-schlaf-kindlein",
+      "title": "Schlaf, Kindlein, schlaf",
+      "category": "children",
+      "file": "essenFolksong/kinder0.abc",
+      "number": 1,
+      "bpm": 72
+    },
+    {
+      "id": "kinder-ringel-ringel",
+      "title": "Ringel, Ringel, Rosenkranz",
+      "category": "children",
+      "file": "essenFolksong/kinder0.abc",
+      "number": 92,
+      "bpm": 112
+    },
+    {
+      "id": "kinder-butzemann",
+      "title": "Es tanzt ein Bi-Ba-Butzemann",
+      "category": "children",
+      "file": "essenFolksong/kinder0.abc",
+      "number": 47,
+      "bpm": 120
+    },
+    {
+      "id": "kinder-abc-katze",
+      "title": "A, B, C, die Katze lief im Schnee",
+      "category": "children",
+      "file": "essenFolksong/kinder0.abc",
+      "number": 48,
+      "bpm": 112
+    },
+    {
+      "id": "kinder-maikaefer",
+      "title": "Maikäfer, flieg",
+      "category": "children",
+      "file": "essenFolksong/kinder0.abc",
+      "number": 58,
+      "bpm": 96
+    },
+    {
+      "id": "kinder-hotte-reiterpferd",
+      "title": "Hotte, hotte, Reiterpferd",
+      "category": "children",
+      "file": "essenFolksong/kinder0.abc",
+      "number": 46,
+      "bpm": 120
+    },
+    {
+      "id": "kinder-schneckhaus",
+      "title": "Schneckhaus, Schneckhaus",
+      "category": "children",
+      "file": "essenFolksong/kinder0.abc",
+      "number": 61,
+      "bpm": 112
+    },
+    {
+      "id": "kinder-lirum-larum",
+      "title": "Lirum, larum, Löffelstiel",
+      "category": "children",
+      "file": "essenFolksong/kinder0.abc",
+      "number": 37,
+      "bpm": 112
+    },
+    {
+      "id": "kinder-zehn-gaens",
+      "title": "Zehn Gäns im Haberstroh",
+      "category": "children",
+      "file": "essenFolksong/kinder0.abc",
+      "number": 70,
+      "bpm": 112
+    },
+    {
+      "id": "kinder-schneider-maus",
+      "title": "Ein Schneider fing 'ne Maus",
+      "category": "children",
+      "file": "essenFolksong/kinder0.abc",
+      "number": 73,
+      "bpm": 112
+    },
+    {
+      "id": "kinder-fuchs-geht-rum",
+      "title": "Der Fuchs geht rum",
+      "category": "children",
+      "file": "essenFolksong/kinder0.abc",
+      "number": 179,
+      "bpm": 112
+    },
+    {
+      "id": "kinder-haenschen-tanzen",
+      "title": "Hänschen, willst du tanzen",
+      "category": "children",
+      "file": "essenFolksong/kinder0.abc",
+      "number": 176,
+      "bpm": 112
+    },
+    {
+      "id": "kinder-tanze-telemann",
+      "title": "Tanze, tanze, Telemann",
+      "category": "children",
+      "file": "essenFolksong/kinder0.abc",
+      "number": 101,
+      "bpm": 112
+    },
+    {
+      "id": "ryan-pop-goes-the-weasel",
+      "title": "Pop Goes the Weasel",
+      "category": "children",
+      "file": "ryansMammoth/PopGoesTheWeasel.abc",
+      "bpm": 240
+    },
+    {
+      "id": "fife-yankee-doodle",
+      "title": "Yankee Doodle",
+      "category": "folk",
+      "file": "miscFolk/americanfifeopus.abc",
+      "number": 30,
+      "bpm": 120
+    },
+    {
+      "id": "fife-girl-i-left-behind",
+      "title": "The Girl I Left Behind Me",
+      "category": "folk",
+      "file": "miscFolk/americanfifeopus.abc",
+      "number": 21,
+      "bpm": 112
+    },
+    {
+      "id": "fife-grandfathers-clock",
+      "title": "Grandfather's Clock",
+      "category": "folk",
+      "file": "miscFolk/americanfifeopus.abc",
+      "number": 11,
+      "bpm": 100
+    },
+    {
+      "id": "fife-british-grenadiers",
+      "title": "The British Grenadiers",
+      "category": "folk",
+      "file": "miscFolk/americanfifeopus.abc",
+      "number": 6,
+      "bpm": 112
+    },
+    {
+      "id": "fife-road-to-boston",
+      "title": "The Road to Boston",
+      "category": "folk",
+      "file": "miscFolk/americanfifeopus.abc",
+      "number": 17,
+      "bpm": 112
+    },
+    {
+      "id": "ryan-turkey-in-the-straw",
+      "title": "Turkey in the Straw",
+      "category": "folk",
+      "file": "ryansMammoth/OldZipCoonReel_G.abc",
+      "bpm": 100,
+      "note": "printed in Ryan's Mammoth Collection under an older title"
+    },
+    {
+      "id": "ryan-soldiers-joy",
+      "title": "Soldier's Joy",
+      "category": "folk",
+      "file": "ryansMammoth/SoldiersJoy.abc",
+      "bpm": 100
+    }
+  ]
+}

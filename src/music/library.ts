@@ -20,8 +20,9 @@ export interface LibraryPiece extends Song {
   level: number | null;
 }
 
-interface RawPiece {
-  id: string; title: string; by: string; work: string; style: string; children: boolean; level: number | null;
+/** A song as stored in library.json and songbook.json (built by scripts/library). */
+export interface RawTune {
+  id: string; title: string;
   beatsPerBar: number; bpm: number; pickup: number;
   /** MIDI ticks per counted beat. */
   ticksPerBeat: number;
@@ -29,17 +30,25 @@ interface RawPiece {
   notes: number[];
 }
 
-function toSong(p: RawPiece): LibraryPiece {
+interface RawPiece extends RawTune {
+  by: string; work: string; style: string; children: boolean; level: number | null;
+}
+
+/** The song of a stored tune: its notes in beats, and bar lines after the pickup, every beatsPerBar beats. */
+export function tuneSong(p: RawTune): Song {
   const events: NoteEvent[] = [];
   for (let i = 0, t = 0; i + 3 < p.notes.length; i += 4) {
     t += p.notes[i + 1];
     events.push({ midi: p.notes[i], start: t / p.ticksPerBeat, dur: p.notes[i + 2] / p.ticksPerBeat, hand: p.notes[i + 3] ? 'R' : 'L' });
   }
   const end = events.reduce((m, e) => Math.max(m, e.start + e.dur), 0);
-  // Bar lines: after the pickup, every beatsPerBar beats.
   const barStarts = [0];
   for (let t = p.pickup > 0 ? p.pickup : p.beatsPerBar; t < end - 1e-6; t += p.beatsPerBar) barStarts.push(t);
-  return { id: p.id, title: p.title, by: p.by, work: p.work, style: p.style, children: p.children, level: p.level, events, barStarts, beatsPerBar: p.beatsPerBar, bpm: p.bpm };
+  return { id: p.id, title: p.title, events, barStarts, beatsPerBar: p.beatsPerBar, bpm: p.bpm };
+}
+
+function toSong(p: RawPiece): LibraryPiece {
+  return { ...tuneSong(p), by: p.by, work: p.work, style: p.style, children: p.children, level: p.level };
 }
 
 // The JSON is typed loosely (e.g. levelUrl null or string); tests/library.test.ts checks the shape.

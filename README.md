@@ -51,21 +51,57 @@ starts sound by itself.
   piano when **🎤 Listen** is on. The keys show C3–B4 unless **Keys** sets
   a range.
 - **Song** opens the library. Its start page has Free play, a search (titles,
-  composers, works) and the categories: **Children's songs** (the
-  children's songs, then the pieces written for children), **Songs**,
-  **Pieces by style** (Exercises, Studies, Classical, Ragtime, March), **Pieces by level** (one page per level, and
-  *Not graded*), **Pieces by composer** (one page per composer) and **My songs**.
+  composers, works), **Learn to play** and the categories: **Children's
+  songs** (the songs, easiest first, then the pieces written for children),
+  **Folk tunes**, **Short songs**, **Pieces by style** (Studies, Classical,
+  Ragtime, March), **Pieces by level** (one page per level, and *Not
+  graded*), **Pieces by composer** (one page per composer), **Exercises for
+  pianists** and **My songs**.
   Each opens a page of its songs, with **‹** back to the page before; pages
-  slide as in iOS navigation. Rows show the composer, work, level and playing time. The library
-  opens on the page of the song being practised, and a dot marks the way to
-  it. The editor's Song sheet has the same library (without Free play).
-  - **Songs**: seven short songs (C major scale, Mary Had a Little Lamb,
+  slide as in iOS navigation. Rows show the composer, work, level, hands and
+  playing time. The library opens on the page of the song being practised,
+  and a dot marks the way to it. The editor's Song sheet has the same library
+  (without Free play and Learn to play).
+  - **Learn to play**: a course for people who have never played an
+    instrument (children from about 7). Nine lessons, each adding one thing:
+    middle C; three keys C D E; five fingers C to G; the left hand; hands
+    taking turns; both hands together; songs with more keys; longer tunes;
+    first pieces. Each lesson says where to put the hand, then has short
+    exercises written for it (in C, 4/4, slow; Hot Cross Buns is the
+    traditional tune) and the songs that need nothing a later lesson
+    teaches. Songs are placed by their notes (`placeMelody` in
+    `src/music/course.ts`): right hand only C D E, only C to G, more keys,
+    or more than 120 notes (longer tunes); songs with black keys are left
+    out. Songs with a left-hand part come again with both hands (under Both
+    hands together when the right hand stays on C to G). Within a lesson the
+    easiest go first: the smallest span from lowest to highest note, then
+    the fewest notes. First pieces are Henle's level 1. Picking a song in a
+    lesson sets its hands (Left / Right / Both). A ✓ marks a song played to
+    the end with those hands, at any speed, with at most one step in ten
+    wrong or missed (at least one allowed). The order of lessons follows
+    the usual order of beginner piano methods; it is ours, not taken from
+    one method.
+  - **Children's songs** and **Folk tunes**: 22 melodies, right hand only,
+    from the music21 corpus: 15 children's songs (14 German from the Essen
+    Folksong Collection, among them Alle meine Entchen, Hänschen, willst
+    du tanzen and Ringel, Ringel, Rosenkranz; Pop Goes the Weasel from Ryan's
+    Mammoth Collection) and 7 American fife and fiddle tunes (Yankee Doodle,
+    The Girl I Left Behind Me, Grandfather's Clock, The British
+    Grenadiers, The Road to Boston, Turkey in the Straw, Soldier's Joy).
+    Each is moved to the key with the fewest black keys, its lowest note
+    nearest middle C: all but Yankee Doodle are on white keys only. The
+    sources give no tempo: tempos are chosen. The four nursery songs of
+    Short songs with left hands (Mary, Twinkle, Frère Jacques, Jingle Bells)
+    are listed under Children's songs too.
+  - **Short songs**: seven short songs (C major scale, Mary Had a Little Lamb,
     Twinkle Twinkle, Frère Jacques, Ode to Joy, the Jingle Bells chorus,
     the opening of Für Elise) with simple left hands, at normal playing
     tempo (they have no published tempo: typical values, chosen).
   - **Pieces**: 88 complete piano pieces, both hands as written:
-    - *Exercises* (finger practice): Hanon's The Virtuoso Pianist nos. 1–10
-      and Czerny's 50 Melodic Exercises Op. 840 nos. 1–10 (not graded).
+    - *Exercises* (finger practice for pianists who already play, listed
+      under Exercises for pianists, not among the pieces by style, level or
+      composer): Hanon's The Virtuoso Pianist nos. 1–10 and Czerny's 50
+      Melodic Exercises Op. 840 nos. 1–10 (not graded).
     - *Studies*: Burgmüller's 25 Études Op. 100 nos. 1–18 (Henle 1–2).
     - *Classical*, by G. Henle Verlag's level of difficulty (1–9; 1–3 is
       "easy"): Petzold's Minuets in G major and G minor (1); Schumann's Album
@@ -93,7 +129,7 @@ starts sound by itself.
     Children's songs. Rock'n'roll and swing are not here: those songs are
     still under copyright. Western (cowboy) and other children's songs are
     free, but no score of them for piano with both hands could be found to
-    take the notes from. Träumerei is left out: its score's tempo changes
+    take the notes from; Children's songs and Folk tunes have melodies. Träumerei is left out: its score's tempo changes
     beat by beat, which one tempo per song cannot follow.
   - **Left / Right / Both** choose the hands; **Speed** (Settings) slows a
     song down for practice.
@@ -340,7 +376,19 @@ npm run build
 # Rebuild src/music/library.json from the Mutopia scores (needs Python 3:
 # pip install lilypond mido)
 python3 scripts/library/build.py
+# Rebuild src/music/songbook.json, the melodies (pip install music21==10.5.2)
+python3 scripts/library/build_songs.py
 ```
+
+The melodies (`scripts/library/songs.json`: corpus file, tune number,
+category and chosen tempo) are read from the ABC files in music21's corpus,
+at the pinned music21 version: repeats written out, ties joined, the first
+voice kept, and moved to the key with the fewest black keys (the shift is in
+`source.transpose`). Sources: the Essen Folksong Collection's children's
+songs (ABC by Seymour Schlien; distributed for non-commercial use: this app
+is free), Ryan's Mammoth Collection (1883, public domain), and Colonial and
+Civil War American Fife Music (ABC tidied by Jack Campin). Turkey in the
+Straw is printed in Ryan's under an older title.
 
 The pieces come from the [Mutopia Project](https://www.mutopiaproject.org)
 (`scripts/library/pieces.json`: score paths at a pinned commit, style, Henle

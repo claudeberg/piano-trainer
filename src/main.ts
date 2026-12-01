@@ -1,6 +1,8 @@
 import './style.css';
 import { SONGS, FREE_PLAY, DEFAULT_BPM, type Song, CHILDREN_SONGS } from './music/songs';
 import { LIBRARY } from './music/library';
+import { SONGBOOK } from './music/songbook';
+import { COURSE_SONGS, buildCourse, learned } from './music/course';
 import { buildSteps, type Hand } from './music/score';
 import type { MidiNote } from './music/midiFile';
 import {
@@ -124,7 +126,7 @@ let userSongs = loadUserSongs();
 const findSong = (id: string): Song | undefined => {
   if (id === FREE_PLAY.id) return FREE_PLAY;
   const u = userSongs.find((x) => x.id === id);
-  return u ? toSong(u) : SONGS.find((x) => x.id === id) ?? LIBRARY.find((x) => x.id === id);
+  return u ? toSong(u) : [...SONGS, ...SONGBOOK, ...COURSE_SONGS, ...LIBRARY].find((x) => x.id === id);
 };
 const isFree = () => song.id === FREE_PLAY.id;
 
@@ -133,12 +135,20 @@ function libraryEntries(): LibraryEntry[] {
   const seconds = (x: Song) => (Math.max(0, ...x.events.map((e) => e.start + e.dur)) * 60) / x.bpm;
   return [
     ...SONGS.map((x): LibraryEntry => ({ id: x.id, title: x.title, group: 'songs', children: CHILDREN_SONGS.has(x.id), seconds: seconds(x) })),
+    ...COURSE_SONGS.map((x): LibraryEntry => ({ id: x.id, title: x.title, group: 'songs', lesson: true, oneHand: !x.events.some((e) => e.hand === 'L') || !x.events.some((e) => e.hand === 'R'), seconds: seconds(x) })),
+    ...SONGBOOK.map((x): LibraryEntry => ({ id: x.id, title: x.title, group: 'songs', children: x.category === 'children', folk: x.category === 'folk', oneHand: true, seconds: seconds(x) })),
     ...LIBRARY.map((x): LibraryEntry => ({ id: x.id, title: x.title, group: 'pieces', by: x.by, work: x.work, style: x.style, children: x.children, level: x.level ?? undefined, seconds: seconds(x) })),
     ...userSongs.map((u): LibraryEntry => { const x = toSong(u); return { id: x.id, title: x.title, group: 'mine', seconds: seconds(x) }; }),
   ];
 }
 /** The library in practice's Song sheet (choose to practise) and in the editor's (choose to edit; no Free play). */
-const library = new SongLibraryView(libraryEntries, pickSong, FREE_PLAY);
+/** Learn to play: the songs and melodies placed in lessons by their notes, then Henle's level 1 pieces (not the finger exercises). */
+const COURSE = buildCourse([...SONGS, ...SONGBOOK], LIBRARY.filter((x) => x.level === 1 && x.style !== 'Exercises'));
+const library = new SongLibraryView(libraryEntries, pickSong, FREE_PLAY, {
+  lessons: () => COURSE,
+  done: (i) => learned(playsOf(i.id), i.hands),
+  hands: () => settings.hands,
+});
 const editorLibrary = new SongLibraryView(libraryEntries, (id) => editFromLibrary(id), null);
 songList.append(library.el);
 $('edSongList').append(editorLibrary.el);
@@ -156,10 +166,11 @@ function persistSongs(): void {
 }
 
 /**
- * A song picked in the library: the keys fit it again (Fit song back on, also
+ * A song picked in the library (from a lesson: with its hands): the keys fit it again (Fit song back on, also
  * after the range was set by hand under Keys), then it loads.
  */
-function pickSong(id: string): void {
+function pickSong(id: string, hands?: HandChoice): void {
+  if (hands) settings.hands = hands; // a lesson's song: with the lesson's hands
   if (!settings.keys.fit) {
     settings.keys = { ...settings.keys, fit: true }; // the hand-set range is kept for when Fit song is turned off again
     if (keysBtn.getAttribute('aria-pressed') === 'true') picker.show(settings.keys, rangeFor((findSong(id) ?? SONGS[0]).events.map((e) => e.midi)));
