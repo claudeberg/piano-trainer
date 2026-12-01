@@ -23,6 +23,13 @@ const RESUME_CHECK_MS = 500;
  */
 const STALL_MIN_MS = 1000;
 const STALL_RATIO = 0.5;
+/**
+ * The first key press (a finger going down) comes before sound may start, on
+ * the finger's lift: notes pressed up to UNHEARD_MAX_MS before that are played
+ * then, for UNHEARD_S each, rather than not at all.
+ */
+const UNHEARD_MAX_MS = 1500;
+const UNHEARD_S = 0.4;
 
 /**
  * All audio for the visit: the synth and the microphone, handled the way
@@ -118,8 +125,18 @@ export class AudioEngine {
    */
   private unlock(): void {
     const wasRunning = this.ctx?.state === 'running' && this.primed === this.ctx;
-    const { ctx } = this.get();
+    const { ctx, synth } = this.get();
     if (wasRunning && this.primed === ctx) return;
+    const late = () => {
+      const now = performance.now();
+      for (const n of synth.takeUnheard()) {
+        if (now - n.at > UNHEARD_MAX_MS) continue;
+        synth.noteOn(n.midi, n.velocity);
+        setTimeout(() => synth.noteOff(n.midi), UNHEARD_S * 1000);
+      }
+    };
+    if (ctx.state === 'running') late();
+    else void ctx.resume().then(late, () => { /* refused: the next gesture tries again */ });
     this.primed = ctx;
     const b = ctx.createBuffer(1, 1, ctx.sampleRate); // one silent sample
     const src = ctx.createBufferSource();
