@@ -81,6 +81,10 @@ setting (`src/ui/motion.ts`, `src/ui/keyMotion.ts`, and the motion section of
   - *Timing marks*: right notes outside the window flash **early** (yellow) or
     **late** (purple); totals are shown at the end.
   - *Speed*: 50–200 % of the song's tempo.
+  - *Keys*: the part of the piano shown: fitted to the song (**Fit song**, the
+    default) or a range dragged by hand, which turns Fit song off. Picking a
+    song in the library turns Fit song back on; the hand-set range is kept
+    for when it is turned off again.
   Notes heard through the microphone are judged at their detected onset, so
   the detection delay does not make them late (the microphone's own input
   latency is not measured).
