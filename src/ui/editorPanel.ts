@@ -580,20 +580,5 @@ export class EditorPanel {
     } else {
       $('edVelVal').textContent = '';
     }
-    const heard = this.rec?.source === 'keys' ? 'the screen keys' : this.rec?.micReady ? 'the piano' : 'the piano (microphone starting…)';
-    const len = LENGTHS.find(([, v]) => v === this.length)?.[0] ?? '';
-    const add = this.host.addNotes();
-    // Listening and "Add notes" off are states to see at all times; the selection count goes with them.
-    const input = this.listening
-      ? (!this.listening.ready ? 'Listening: microphone starting…'
-        : add ? `Listening: notes you play are added as ${len} notes at the green line`
-        : 'Listening: notes you play light up (Add notes is off)')
-      : add ? `Tap keys to add ${len} notes at the green line` : 'Keys only sound (Add notes is off)';
-    const quiet = !this.listening && add; // the plain hint gives way to the selection
-    $('edInfo').textContent = this.rec
-      ? (this.rec.t0 === null ? `Recording ${heard}: starts at your first note` : `Recording ${heard}…`)
-      : chosen && quiet
-      ? "Drag selected notes to move them; drag a note's top to change its length" // the count is on the selection bar
-      : input;
   }
 }
