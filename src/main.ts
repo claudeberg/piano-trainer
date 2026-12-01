@@ -16,7 +16,7 @@ import { RisingNotes } from './ui/risingNotes';
 import { PedalPanel } from './ui/pedalPanel';
 import { SustainPedal } from './audio/sustain';
 import { bindPointers } from './ui/pointers';
-import { rangeFor } from './ui/layout';
+import { rangeFor, PIANO_LOW, PIANO_HIGH } from './ui/layout';
 import { RangePicker } from './ui/rangePicker';
 import { KeyStrip, MIN_WHITE_PX, whitesOf, windowRange, clampWindow, follow, type KeyWindow } from './ui/keyWindow';
 import { TimingPanel } from './ui/timingPanel';
@@ -389,16 +389,21 @@ function songRange(): [number, number] {
   return rangeFor(song.events.map((e) => e.midi));
 }
 
-/** Show the keyboard range from settings: fitted to the song, or the user's fixed range. */
 // ---- keys shown: the chosen range, or a finger-sized window of it with a strip to move along ----
-/** The range chosen (fitted to the song, or set under Keys). */
+// One keyboard for practice and the editor. In the editor the strip spans the whole piano (notes
+// can go anywhere), and the window shows as many keys as practice would for the song being edited,
+// so the keys have the same size, labels and height in both.
+/** The range the strip spans: in practice the range chosen (fitted to the song, or set under Keys); in the editor the piano. */
 let fullRange: [number, number] = [48, 71];
+/** Editor: the range practice would show for the song being edited; null in practice. */
+let editorSpan: [number, number] | null = null;
+/** Editor: the song's first notes (the keys start at them, as practice's do). */
+let editorFirst: readonly number[] = [];
 /** The part of it shown when it does not fit at MIN_WHITE_PX per white key; null: all of it. */
 let keyWin: KeyWindow | null = null;
 let shownRange = '';
 const strip = new KeyStrip((w) => { keyWin = w; showKeys(); });
 $('kbd').before(strip.el);
-strip.el.classList.add('practice'); // the editor has its own way through the keys
 
 /** Notes the player is to play now (the window keeps them on screen). */
 function notesDue(): number[] {
@@ -406,16 +411,24 @@ function notesDue(): number[] {
   return step ? step.events.filter((e) => !session.isPlayed(e.midi)).map((e) => e.midi) : [];
 }
 
+/** The range chosen for a song's notes: fitted to them, or the fixed range set under Keys. */
+function chosenRange(notes: readonly number[]): [number, number] {
+  return settings.keys.fit ? rangeFor(notes) : [settings.keys.low, settings.keys.high];
+}
+
 /** How many white keys fit; whether the range needs a window, and where it starts. */
 function fitWindow(): void {
   const whites = whitesOf(...fullRange);
   const avail = keyboard.el.clientWidth || $('kbd').clientWidth;
-  const fit = Math.max(7, Math.floor(avail / MIN_WHITE_PX));
-  if (!avail || whites.length <= fit) { keyWin = null; return; }
-  // First fit: around middle C (or the range's middle); then the notes due pull it along.
+  // Whole range (finger-sized keys off): every key of the range, however narrow.
+  const fit = settings.fingerKeys ? Math.max(7, Math.floor(avail / MIN_WHITE_PX)) : Infinity;
+  // Practice shows the whole range when it fits; the editor shows what practice would, out of the whole piano.
+  const count = editorSpan ? Math.min(whitesOf(...editorSpan).length, fit) : fit;
+  if (!avail || (!editorSpan && whites.length <= fit)) { keyWin = null; return; }
+  // First fit: around middle C (or the range's middle); then the notes due (editor: the song's first notes) pull it along.
   const centre = whites.indexOf(60) >= 0 ? whites.indexOf(60) : whites.length / 2;
-  const w = keyWin ? { start: keyWin.start, count: fit } : { start: centre - fit / 2, count: fit };
-  keyWin = follow(whites, clampWindow(whites, w), notesDue());
+  const w = keyWin ? { start: keyWin.start, count } : { start: centre - count / 2, count };
+  keyWin = follow(whites, clampWindow(whites, w), editorSpan ? editorFirst : notesDue());
 }
 
 /** Show the window (or the whole range) on the keys, the notes and the strip. */
@@ -429,6 +442,30 @@ function showKeys(): void {
   keyboard.setRange(lo, hi);
   falling.setRange(lo, hi);
   rising.setRange(lo, hi);
+  if (editor.active) editor.keysShown(lo, hi);
+}
+
+/** Editor: the keys practice would show for these notes, on a strip over the whole piano. */
+function showEditorKeys(notes: readonly number[], first: readonly number[]): void {
+  editorSpan = chosenRange(notes);
+  editorFirst = first;
+  fullRange = [PIANO_LOW, PIANO_HIGH];
+  keyWin = null;
+  shownRange = '';
+  keyboard.setTargets(new Map());
+  fitWindow();
+  showKeys();
+}
+
+/** Editor: move the keys by whole white keys, or just enough to show notes; returns the white keys moved. */
+function moveEditorKeys(to: (whites: number[], w: KeyWindow) => KeyWindow): number {
+  if (!keyWin) return 0;
+  const w = to(whitesOf(...fullRange), keyWin);
+  const moved = w.start - keyWin.start;
+  if (!moved) return 0;
+  keyWin = w;
+  showKeys();
+  return moved;
 }
 
 /** Keep the notes due on screen (not while a key is held: moving the keys would release it). */
@@ -440,12 +477,12 @@ function followNotes(): void {
   showKeys();
 }
 
-new ResizeObserver(() => { if (editor.active) return; fitWindow(); showKeys(); }).observe($('kbd'));
+new ResizeObserver(() => { fitWindow(); showKeys(); }).observe($('kbd'));
 
 function applyRange(): void {
-  const fitted = songRange();
-  picker.setFitted(fitted);
-  const [lo, hi] = settings.keys.fit ? fitted : [settings.keys.low, settings.keys.high];
+  picker.setFitted(songRange());
+  const [lo, hi] = chosenRange(song.events.map((e) => e.midi));
+  editorSpan = null;
   const hands = handsOf(settings.hands);
   const events = song.events.filter((e) => hands.has(e.hand));
   fullRange = [lo, hi];
@@ -753,7 +790,9 @@ const editor = new EditorPanel({
     }
     selectSong(u.id);
   },
-  setKeys: (lo, hi) => { shownRange = ''; keyboard.setRange(lo, hi); keyboard.setTargets(new Map()); },
+  showSong: showEditorKeys,
+  moveKeys: (n) => moveEditorKeys((whites, w) => clampWindow(whites, { start: w.start + n, count: w.count })),
+  keepVisible: (notes) => { moveEditorKeys((whites, w) => follow(whites, w, notes)); },
   error: showError,
   listen: startListening,
   stopListening,
@@ -934,6 +973,16 @@ const recMenu = new RecordSourceMenu($('recMenu'), {
 });
 recMenu.attach(recBtn);
 recMenu.attach($<HTMLButtonElement>('edRec'));
+const fingerSwitch = $<HTMLInputElement>('fingerKeys');
+fingerSwitch.checked = settings.fingerKeys;
+fingerSwitch.addEventListener('change', () => {
+  settings.fingerKeys = fingerSwitch.checked;
+  saveSettings(settings);
+  keyWin = null; // placed afresh at the new size
+  shownRange = '';
+  fitWindow();
+  showKeys();
+});
 keysBtn.addEventListener('click', () => {
   // The range picker sits right above the keys it changes.
   openSheet(null);

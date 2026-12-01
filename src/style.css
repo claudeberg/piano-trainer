@@ -306,13 +306,14 @@ button.primary { background: var(--right); border-color: var(--right); }
 }
 .rp-clip { overflow: hidden; padding: 8px 22px; } /* clips the dimming shadow to the piano strip; padding fits the handles */
 .rp-track { position: relative; height: 56px; touch-action: none; }
-.rp-key {
+/* The piano in miniature (miniPiano.ts): the Keys range chooser and the strip over the keys. */
+.mini-key {
   position: absolute; top: 0; height: 100%;
   background: #f4f4f0; border: 1px solid #222; border-radius: 0 0 2px 2px;
 }
-.rp-key.black { height: 60%; background: #111; border-color: #000; z-index: 1; }
+.mini-key.black { height: 60%; background: #111; border-color: #000; z-index: 1; }
 /* Octave names under each C. */
-.rp-key[data-label]::after {
+.mini-key[data-label]::after {
   content: attr(data-label);
   position: absolute; bottom: 2px; left: 0; right: 0;
   text-align: center; font-size: 9px; color: #666;
@@ -437,10 +438,7 @@ input.switch:checked::after { left: 22px; }
 /* The whole key range in miniature, the keys shown outlined (narrow screens, see keyWindow.ts). */
 .keystrip { position: relative; height: 28px; margin: 4px 8px 6px; touch-action: none; cursor: grab; }
 .keystrip[hidden] { display: none; }
-.ks-keys { position: absolute; inset: 0; border-radius: 6px; overflow: hidden; background: #e9e9e4; }
-.ks-keys i { position: absolute; top: 0; height: 100%; }
-.ks-white { border-right: 1px solid #b8b8b0; }
-.ks-black { height: 60% !important; background: #222; z-index: 1; }
+.ks-keys { position: absolute; inset: 0; border-radius: 6px; overflow: hidden; }
 .ks-win { position: absolute; top: -2px; bottom: -2px; border: 3px solid var(--right); border-radius: 7px; background: #4f8cff2e; pointer-events: none; }
 
 /* Top bar icons: text labels appear on wide screens. */

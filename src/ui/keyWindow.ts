@@ -1,5 +1,5 @@
 import { isBlackKey } from '../music/notes';
-import { keyLayout } from './layout';
+import { miniPiano } from './miniPiano';
 import { bindPointers } from './pointers';
 
 /**
@@ -107,13 +107,7 @@ export class KeyStrip {
     const whites = whitesOf(low, high);
     if (whites.join() !== this.whites.join()) {
       this.whites = whites;
-      this.keysEl.replaceChildren(...keyLayout(low, high).map((k) => {
-        const d = document.createElement('i');
-        d.className = k.black ? 'ks-black' : 'ks-white';
-        d.style.left = `${k.x * 100}%`;
-        d.style.width = `${k.w * 100}%`;
-        return d;
-      }));
+      this.keysEl.replaceChildren(...miniPiano(low, high));
     }
     this.w = w;
     this.win.style.left = `${(w.start / whites.length) * 100}%`;

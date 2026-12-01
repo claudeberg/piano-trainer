@@ -19,7 +19,7 @@ import { roundRect } from './canvas';
  *   hold empty, drag  select notes in a rectangle
  * Mouse/trackpad: dragging empty space selects a rectangle, the wheel scrolls.
  * Shift (or cmd/ctrl) adds to the selection: click toggles a note, drag adds a rectangle.
- * Two fingers: pinch up/down zooms time, sideways shows more or fewer keys.
+ * Two fingers: pinch up/down zooms time (the keys keep the keyboard's size).
  * Mouse wheel / trackpad scrolls both ways (shift+wheel sideways), ctrl+wheel zooms time.
  */
 const COLOURS = { R: '#4f8cff', L: '#f2a03d', cursor: '#2fbf71', playhead: '#e5484d' };
@@ -42,15 +42,12 @@ type Gesture =
   | { kind: 'scroll'; y0: number; scroll0: number; lastX: number }
   | { kind: 'marquee'; x0: number; y0: number; x: number; y: number; add: boolean }
   | { kind: 'move' | 'resize'; x0: number; y0: number; anchor: EditNote; midi0: number | null; moved: boolean; toggleOff: boolean; lastMidi: number }
-  | { kind: 'pinch'; dx0: number; dy0: number; ppb0: number; beat: number };
+  | { kind: 'pinch'; dy0: number; ppb0: number; beat: number };
 
 /** Sideways movement is passed out: the keys shown belong to the panel and the keyboard. */
 export interface KeyNav {
   /** Scroll the keys by this many CSS px (positive: finger moved right, show lower keys). */
   pan(dx: number): void;
-  /** Start of a sideways pinch, then the spread relative to its start, centred at x (0..1 of the width). */
-  zoomStart(): void;
-  zoom(factor: number, x: number): void;
 }
 /** Finger spread (CSS px) along an axis below which a pinch does not zoom that axis. */
 const PINCH_AXIS_MIN = 40;
@@ -165,8 +162,7 @@ export class PianoRoll {
       if (g && g.kind !== 'pending' && g.kind !== 'scroll') return;
       if (g?.kind === 'pending') clearTimeout(g.timer);
       const [a, b] = [...this.pointers.values()];
-      this.gesture = { kind: 'pinch', dx0: Math.abs(a.x - b.x), dy0: Math.abs(a.y - b.y), ppb0: this.ppb, beat: this.beatAt((a.y + b.y) / 2) };
-      this.nav.zoomStart();
+      this.gesture = { kind: 'pinch', dy0: Math.abs(a.y - b.y), ppb0: this.ppb, beat: this.beatAt((a.y + b.y) / 2) };
       return;
     }
     if (this.pointers.size > 2) return;
@@ -206,12 +202,11 @@ export class PianoRoll {
       case 'pinch': {
         if (this.pointers.size < 2) return;
         const [a, b] = [...this.pointers.values()];
-        // Each axis zooms on its own: up/down spread zooms time, sideways spread the keys.
+        // Up/down spread zooms time. The keys keep their size (the same keyboard as practice).
         if (g.dy0 >= PINCH_AXIS_MIN) {
           this.ppb = Math.max(MIN_PPB, Math.min(MAX_PPB, (g.ppb0 * Math.abs(a.y - b.y)) / g.dy0));
           this.scroll = Math.max(-0.5, g.beat - (this.el.clientHeight - (a.y + b.y) / 2) / this.ppb);
         }
-        if (g.dx0 >= PINCH_AXIS_MIN) this.nav.zoom(Math.abs(a.x - b.x) / g.dx0, (a.x + b.x) / 2 / this.el.clientWidth);
         this.invalidate();
         return;
       }

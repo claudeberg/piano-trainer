@@ -1,7 +1,8 @@
 import { bindPointers } from './pointers';
 import { midiToName } from '../music/notes';
-import { keyLayout, pianoEdges, nearestStop, moveEnd, panRange, PIANO_LOW, PIANO_HIGH } from './layout';
+import { pianoEdges, nearestStop, moveEnd, panRange, PIANO_LOW, PIANO_HIGH } from './layout';
 import type { KeyRange } from '../settings';
+import { miniPiano } from './miniPiano';
 
 /**
  * Panel above the keyboard for choosing which part of the piano to show:
@@ -30,14 +31,7 @@ export class RangePicker {
 
     this.track = document.createElement('div');
     this.track.className = 'rp-track';
-    for (const k of keyLayout(PIANO_LOW, PIANO_HIGH)) {
-      const key = document.createElement('div');
-      key.className = k.black ? 'rp-key black' : 'rp-key';
-      key.style.left = `${k.x * 100}%`;
-      key.style.width = `${k.w * 100}%`;
-      if (k.midi % 12 === 0) key.dataset.label = midiToName(k.midi);
-      this.track.append(key);
-    }
+    this.track.append(...miniPiano(PIANO_LOW, PIANO_HIGH));
     this.sel = document.createElement('div');
     this.sel.className = 'rp-sel';
     this.handles = { low: this.makeHandle('low'), high: this.makeHandle('high') };
