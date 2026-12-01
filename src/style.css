@@ -56,7 +56,6 @@ body {
   padding: 10px 12px;
   background: var(--panel);
 }
-.spacer { flex: 1; }
 
 select, button {
   font: inherit;
@@ -94,15 +93,16 @@ button.danger { color: #ff8a8d; }
   border-top: 1px solid #2a2f3b;
   background: var(--panel);
 }
-.edtools .sep { width: 1px; align-self: stretch; background: #3a4050; margin: 0 4px; }
+/* The two groups lay out as part of the toolbar row; only one shows. */
+.edgroup { display: contents; }
+.edgroup[hidden] { display: none; }
+.selbar .group { display: inline-flex; gap: 4px; }
 /* Fixed height: changing text must not move the roll below it. */
 .edinfo {
   margin: 0; padding: 2px 12px 4px; background: var(--panel); color: var(--muted); font-size: 14px;
   height: calc(1.4em + 6px); line-height: 1.4em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
-#edUndo, #edRedo { min-width: 44px; font-size: 20px; line-height: 1; }
-#edPlay { min-width: 104px; } /* fits "▶ Playback" and "■ Stop" */
-#edRec { min-width: 90px; }   /* fits "● Record" and "■ Stop" */ /* Play/Stop labels differ in width; a fixed width keeps the row from re-wrapping */
+#edUndo, #edRedo { min-width: 44px; font-size: 20px; line-height: 1; justify-content: center; }
 .edtools input[type='range'] { width: 110px; }
 /* The keyboard is only an input device while editing: give the roll the room. */
 .roll { display: block; width: 100%; height: 100%; touch-action: none; outline: none; }
@@ -361,14 +361,14 @@ button.primary { background: var(--right); border-color: var(--right); }
 /* Narrow screens (phones): toolbars are one row that scrolls sideways instead
    of wrapping into rows that leave no room for the notes. */
 @media (max-width: 760px) {
-  .bar, .edtools { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-  .bar::-webkit-scrollbar, .edtools::-webkit-scrollbar { display: none; }
-  .bar > *, .edtools > * { flex: none; }
+  .bar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .bar::-webkit-scrollbar { display: none; }
+  .bar > * { flex: none; }
+  .bar > .song-btn { flex: 1 1 auto; }
   /* Builder header: the name box shrinks; its note goes on a line of its own. */
   .ib-head input[type='text'] { flex: 1 1 8em; width: auto; min-width: 0; }
   .ib-note { flex: 1 1 100%; order: 1; }
   .edinfo { white-space: normal; height: calc(2.8em + 6px); } /* two lines, still a fixed height */
-  #edTitle { width: 11em; } /* the toolbar scrolls: the title can keep a readable width */
 }
 
 /* ---- practice: top bar, readout, sheets ---- */
@@ -443,11 +443,11 @@ input.switch:checked::after { left: 22px; }
 @media (min-width: 760px) {
   /* Top bar: the song button as wide as its title; Listen, Record and Settings to the right, labelled. */
   .song-btn { flex: 0 1 auto; max-width: 440px; }
-  .top #listen { margin-left: auto; }
+  .top #listen, .top #edPlay { margin-left: auto; }
   .top .icon { width: auto; padding: 0 14px; gap: 8px; }
   .top .lbl { display: inline; }
   /* Settings: a panel on the right, between the top bar and the keys; the notes stay in view. */
-  #settingsSheet {
+  #settingsSheet, #edSheet {
     left: auto; top: 0; width: min(420px, 100%); max-height: none;
     border-radius: 16px 0 0 16px; border-top: 0; border-left: 1px solid #3a4050;
     box-shadow: -8px 0 30px #0008;
@@ -466,3 +466,19 @@ input.switch:checked::after { left: 22px; }
   .key:hover { filter: brightness(0.96); }
 }
 button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--right); outline-offset: 2px; }
+
+/* Editor: Playback and Record keep their width when their label changes (Stop). */
+@media (min-width: 760px) {
+  #edPlay { min-width: 132px; }
+  #edRec { min-width: 112px; }
+}
+.top .playbtn .ic, .top .rec .ic { display: inline-block; min-width: 1em; text-align: center; }
+.sheet-row input[type='text'] { width: 60%; height: 40px; font: inherit; color: var(--text); background: #2a2f3b; border: 1px solid #3a4050; border-radius: 10px; padding: 0 10px; }
+.sheet-row input[type='number'] { width: 5.5em; height: 40px; font: inherit; color: var(--text); background: #2a2f3b; border: 1px solid #3a4050; border-radius: 10px; padding: 0 10px; }
+/* Longer label parts shown only where there is room. */
+.wide { display: none; }
+@media (min-width: 760px) { .wide { display: inline; } }
+/* Selection bar: compact (still >= 44 px per button) so it stays one row on an iPad and three on a phone. */
+.selbar button { padding: 0 10px; min-width: 44px; justify-content: center; }
+.selbar #edVel { width: 90px; }
+@media (max-width: 759px) { .selbar #edVel { width: 60px; } }

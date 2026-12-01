@@ -87,6 +87,12 @@ export class EditorPanel {
   private held = new Set<number>();
   private saveTimer = 0;
   /**
+   * The selection that step input made (each entered note is selected), as
+   * note ids: while it is unchanged the input row stays, since the player is
+   * entering notes, not working on a selection.
+   */
+  private stepSel = '';
+  /**
    * Listening to the piano outside a take: heard notes light their keys and,
    * with "Add notes" on, are added at the green line like screen keys.
    * `chordMs`: onset that later notes within CHORD_S join as one chord.
@@ -129,7 +135,14 @@ export class EditorPanel {
     on('edListen', () => (this.listening ? this.stopListen() : this.startListen()));
     on('edAdd', () => { this.host.setAddNotes(!this.host.addNotes()); this.refresh(); });
     on('edMulti', () => { this.multi = !this.multi; this.roll!.setMulti(this.multi); this.refresh(); });
-    on('edAll', () => this.ed.selectAll());
+    on('edAll', () => { this.stepSel = ''; this.ed.selectAll(); this.refresh(); });
+    on('edNone', () => this.ed.selectNone());
+    // The song's own settings: a sheet over the roll (title button opens it; Done, Esc or a tap on the roll closes it).
+    on('edSongBtn', () => this.songSheet($('edSheet').hidden !== false));
+    for (const b of document.querySelectorAll<HTMLButtonElement>('#edSheet [data-close]')) b.addEventListener('click', () => this.songSheet(false));
+    $('stage').addEventListener('pointerdown', (e) => {
+      if (this.editor && !$('edSheet').hidden && !(e.target as HTMLElement).closest('.sheet')) this.songSheet(false);
+    }, { capture: true });
     on('edRest', () => { this.ed.rest(this.length); this.roll!.ensureVisible(this.ed.cursor); });
     on('edCut', () => this.ed.cut());
     on('edCopy', () => { this.ed.copy(); this.refresh(); });
@@ -157,6 +170,7 @@ export class EditorPanel {
     vel.addEventListener('change', () => this.editor?.setVelocity(+vel.value)); // on release: one undo step
 
     const title = $<HTMLInputElement>('edTitle');
+    title.addEventListener('input', () => { $('edTitleShow').textContent = title.value.trim() || 'Untitled'; });
     title.addEventListener('change', () => {
       if (!this.editor) return;
       this.ed.song.title = title.value.trim() || 'Untitled';
@@ -209,6 +223,8 @@ export class EditorPanel {
     this.roll.setGrid(this.grid);
     this.roll.setMulti(this.multi);
     stage.prepend(this.roll.el);
+    // Touching the roll (select, drag, multi-select) is working on a selection, not entering notes.
+    this.roll.el.addEventListener('pointerdown', () => { this.stepSel = ''; }, { capture: true });
     const [lo, hi] = rangeFor([...song.notes.map((n) => n.midi), DEFAULT_LOW, DEFAULT_HIGH]);
     this.setKeys(lo, hi);
     $<HTMLInputElement>('edTitle').value = song.title;
@@ -216,8 +232,14 @@ export class EditorPanel {
     requestAnimationFrame(() => this.roll?.ensureVisible(this.editor?.cursor ?? 0));
   }
 
+  private songSheet(open: boolean): void {
+    $('edSheet').hidden = !open;
+    $('edSongBtn').setAttribute('aria-pressed', String(open));
+  }
+
   close(): void {
     if (!this.editor) return;
+    this.songSheet(false);
     this.flushSave();
     const s = this.editor.song;
     this.teardown();
@@ -245,6 +267,8 @@ export class EditorPanel {
     }
     if (!this.host.addNotes()) return; // keys only sound
     this.ed.stepPress(midi, this.held.size > 0, this.length);
+    this.stepSel = [...this.ed.selected].join();
+    this.refresh(); // it already redrew inside stepPress, before stepSel was known
     this.held.add(midi);
     this.roll!.ensureVisible(this.ed.cursor);
   }
@@ -302,6 +326,8 @@ export class EditorPanel {
     const chord = ms - l.chordMs <= CHORD_S * 1000;
     if (!chord) l.chordMs = ms;
     this.ed.stepPress(e.midi, chord, this.length);
+    this.stepSel = [...this.ed.selected].join();
+    this.refresh(); // it already redrew inside stepPress, before stepSel was known
     this.roll!.ensureVisible(this.ed.cursor);
   }
 
@@ -474,13 +500,13 @@ export class EditorPanel {
     const run = (f: () => void) => { e.preventDefault(); f(); };
     if (mod && k === 'z') run(() => (e.shiftKey ? this.ed.redo() : this.ed.undo()));
     else if (mod && k === 'y') run(() => this.ed.redo());
-    else if (mod && k === 'a') run(() => this.ed.selectAll());
+    else if (mod && k === 'a') run(() => { this.stepSel = ''; this.ed.selectAll(); this.refresh(); });
     else if (mod && k === 'c') run(() => { this.ed.copy(); this.refresh(); });
     else if (mod && k === 'x') run(() => this.ed.cut());
     else if (mod && k === 'v') run(() => this.ed.paste());
     else if (mod && k === 'd') run(() => this.ed.duplicate(this.grid));
     else if (k === 'backspace' || k === 'delete') run(() => this.ed.deleteSelected());
-    else if (k === 'escape') run(() => this.ed.selectNone());
+    else if (k === 'escape') run(() => ($('edSheet').hidden ? this.ed.selectNone() : this.songSheet(false)));
     else if (k === ' ') run(() => (this.rec ? this.stopRecording() : this.togglePlay()));
     else if (k === 'r' && !mod) run(() => (this.rec ? this.stopRecording() : this.startRecording()));
     // Arrows follow the screen: pitch runs across (as on the keyboard), time runs up.
@@ -515,18 +541,27 @@ export class EditorPanel {
     $<HTMLButtonElement>('edUndo').disabled = !ed.canUndo;
     $<HTMLButtonElement>('edRedo').disabled = !ed.canRedo;
     $<HTMLButtonElement>('edPaste').disabled = !ed.canPaste;
-    $<HTMLButtonElement>('edQuant').disabled = this.grid === 0 || !ed.notes.length;
-    for (const el of document.querySelectorAll<HTMLButtonElement | HTMLInputElement>('.edtools [data-sel]')) el.disabled = sel.length === 0;
+    $<HTMLButtonElement>('edQuant').disabled = this.grid === 0;
+    // Notes the player selected: the selection bar replaces the input row (not for the note step input just selected).
+    const chosen = sel.length > 0 && [...ed.selected].join() !== this.stepSel;
+    $('edSelBar').hidden = !chosen;
+    $('edInputBar').hidden = chosen;
+    $('edSelCount').innerHTML = `${sel.length}<span class="wide"> selected</span>`; // "64 ✕" on a phone
+    $('edTitleShow').textContent = ed.song.title;
     $('edMulti').setAttribute('aria-pressed', String(this.multi));
-    $('edPlay').textContent = this.player?.playing ? '■ Stop' : '▶ Playback';
+    const label = (id: string, icon: string, text: string) => {
+      $(id).querySelector('.ic')!.textContent = icon;
+      $(id).querySelector('.lbl')!.textContent = ` ${text}`;
+    };
+    label('edPlay', this.player?.playing ? '■' : '▶', this.player?.playing ? 'Stop' : 'Playback');
     $<HTMLButtonElement>('edPlay').disabled = !!this.rec;
-    $('edRec').textContent = this.rec ? '■ Stop' : '● Record';
+    label('edRec', this.rec ? '■' : '●', this.rec ? 'Stop' : 'Record');
     $('edRec').setAttribute('aria-pressed', String(!!this.rec));
     $('edListen').setAttribute('aria-pressed', String(!!this.listening));
     $<HTMLButtonElement>('edListen').disabled = !!this.rec;
     $('edAdd').setAttribute('aria-pressed', String(this.host.addNotes()));
     // The source is fixed for a take.
-    for (const b of document.querySelectorAll<HTMLButtonElement>('.edtools [data-rec]')) b.disabled = !!this.rec;
+    for (const b of document.querySelectorAll<HTMLButtonElement>('#edSheet [data-rec]')) b.disabled = !!this.rec;
     $<HTMLInputElement>('edBpm').value = String(ed.song.bpm);
     $<HTMLInputElement>('edBeats').value = String(ed.song.beatsPerBar);
     if (sel.length) {
@@ -548,8 +583,8 @@ export class EditorPanel {
     const quiet = !this.listening && add; // the plain hint gives way to the selection
     $('edInfo').textContent = this.rec
       ? (this.rec.t0 === null ? `Recording ${heard}: starts at your first note` : `Recording ${heard}…`)
-      : sel.length
-      ? (quiet ? `${sel.length} selected` : `${input} · ${sel.length} selected`)
+      : chosen && quiet
+      ? "Drag selected notes to move them; drag a note's top to change its length" // the count is on the selection bar
       : input;
   }
 }

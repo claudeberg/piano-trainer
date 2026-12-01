@@ -89,6 +89,14 @@ tap it to move along; in a song it follows the notes to play.
 A piano roll above the keyboard: each key's notes are directly above it, time
 runs upwards, colour is the hand, opacity the velocity.
 
+Layout, as in practice: the top bar holds **‹ Practice**, the song's title
+(tap it for the song sheet: title, tempo, beats per bar, snap, record source,
+MIDI import/export, delete song), **▶ Playback**, **🎤 Listen** and
+**● Record**. Below it, ↶ ↷ and the input row (Length, Add notes, Rest, Paste,
+Multi, All); when you select notes, the selection bar takes the input row's
+place (count and ✕, Cut, Copy, Duplicate, Delete, transpose, hand, velocity,
+Quantize). A note selected by entering it keeps the input row.
+
 - **▶ Playback** plays the song to you; **‹ Practice** goes to playing it
   yourself. **● Record** (or R) records what you play at the green line, live,
   from the screen keys or the piano (**Screen | Piano**); **■ Stop** ends the
