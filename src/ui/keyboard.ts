@@ -34,9 +34,9 @@ const BEND_DEAD_PX = 10;
  *    up or down never changes key, even from a black key down into the white
  *    key below it, or off the keyboard;
  *  - bends the key it is on by its vertical distance from where it touched
- *    down (after BEND_DEAD_PX), up to BEND_RANGE semitones at half a key
- *    height, at any time: also after sliding onto a key, and a bend carries
- *    over to the next key when sliding while bent. The key shows the bend.
+ *    that key (after BEND_DEAD_PX), up to BEND_RANGE semitones at half a key
+ *    height. A key slid onto starts in tune: a bend is not carried over, and
+ *    the new key bends from where the finger reached it. The key shows the bend.
  */
 export class Keyboard {
   readonly el: HTMLElement;
@@ -57,7 +57,7 @@ export class Keyboard {
   private fingers = new Map<number, number | null>();
   /** How many fingers hold each key. */
   private holds = new Map<number, number>();
-  /** Where each finger touched down (bend reference) and its current bend in semitones. */
+  /** Where each finger reached its key (bend reference) and its current bend in semitones. */
   private gestures = new Map<number, { y0: number; bend: number }>();
 
   constructor(
@@ -90,7 +90,9 @@ export class Keyboard {
           // Unbend the key left behind: another finger may still hold it.
           if (was !== null && g.bend) { this.hideBend(was); this.onBend(was, 0); }
           this.moveFinger(e.pointerId, midi);
-          g.bend = 0; // the new note starts unbent; set below
+          // The key slid onto starts in tune: its bend is measured from here.
+          g.bend = 0;
+          g.y0 = e.clientY;
         }
         if (midi === null) return;
         // Bend: vertical distance from the touch-down point, past a dead zone.
