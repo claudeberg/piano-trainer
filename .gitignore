@@ -1,3 +1,5 @@
 node_modules
 dist
 tests/fixtures
+__pycache__/
+*.pyc
