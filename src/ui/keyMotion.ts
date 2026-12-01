@@ -56,7 +56,7 @@ export class KeyMotion {
     if (same) { this.draw(); return; }
     this.built = [Math.min(this.built[0], low), Math.max(this.built[1], high)];
     this.anim = { from: [...this.view], to, t0: performance.now() };
-    if (!this.raf) this.raf = requestAnimationFrame((t) => this.frame(t));
+    if (!this.raf) this.raf = requestAnimationFrame(() => this.frame(performance.now()));
   }
 
   private frame(now: number): void {
@@ -70,7 +70,7 @@ export class KeyMotion {
       this.anim = null;
       this.view = a.to;
       this.built = this.target;
-    } else this.raf = requestAnimationFrame((n) => this.frame(n));
+    } else this.raf = requestAnimationFrame(() => this.frame(performance.now())); // timed on the clock t0 was read from, not the frame's own timestamp
     this.draw();
   }
 
