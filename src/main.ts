@@ -272,13 +272,14 @@ const PREVIEW_MIDI = 60;
 const pedal = new SustainPedal(settings.pedalMode, (midi) => {
   engine.current?.noteOff(midi);
   rising.noteOff(midi, 'keys');
-}, (midi, amount) => engine.current?.damp(midi, amount));
+}, (midi, amount) => engine.current?.damp(midi, amount), (midi, level) => engine.current?.holdLevel(midi, level));
 
 const keyboard = new Keyboard(
   (midi) => {
     if (midi === PREVIEW_MIDI) clearTimeout(previewEnd); // the key now owns the note: don't cut it off
     pedal.keyDown(midi);
     audio().synth.noteOn(midi);
+    pedal.struck(midi);
     if (editor.active) editor.keyDown(midi);
     else if (isFree()) rising.noteOn(midi, 'keys');
     else if (run === 'running') {
@@ -413,7 +414,9 @@ function frame(now: number): void {
   else if (conductor.over && $('done').hidden) render(); // the last note has run its length
   const j = jumpOffset(now);
   falling.draw(conductor.beat + j);
-  raf = ((run === 'running' || mode === 'calibrate') && conductor.moving) || scrub || wheelTimer || j ? requestAnimationFrame(frame) : 0;
+  // Drawn every frame while something moves the notes: a run (or calibration), the song playing back, a finger or wheel scroll, a jump.
+  const moving = ((run === 'running' || mode === 'calibrate') && conductor.moving) || player?.playing || scrub || wheelTimer || j;
+  raf = moving ? requestAnimationFrame(frame) : 0;
 }
 
 /** Notes the timing rules gave up on: show them as wrong. */
