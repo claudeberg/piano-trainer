@@ -47,8 +47,19 @@ describe('key window', () => {
     expect(v.count).toBe(10);
   });
 
-    it('a chord wider than the window is centred on', () => {
-    expect(follow(W, { start: 0, count: 5 }, [48, 83])).toEqual({ start: 8, count: 5 });
+  it('notes due wider than the window: as many as fit are shown, moving as little as possible', () => {
+    // C3 (index 0) and B5 (20) in a 5-key window at the start: C3 is already shown; centring would show neither.
+    expect(follow(W, { start: 0, count: 5 }, [48, 83])).toEqual({ start: 0, count: 5 });
+    // Window in between, nearer the top note: it moves to show B5.
+    expect(follow(W, { start: 14, count: 5 }, [48, 83])).toEqual({ start: 16, count: 5 });
+    // Three notes, two of them close together: the window shows the two.
+    const w = follow(W, { start: 0, count: 5 }, [48, 74, 77]); // C3 (0), D5 (15), F5 (17)
+    expect(w.start <= 15 && w.start + 5 > 17).toBe(true);
+  });
+
+  it('equally near both: the higher note (the melody) is shown', () => {
+    // C3 (0) and C5 (14), window of 5 at 5..9: C3 is 5 keys away to the left, C5 is 5 keys away to the right.
+    expect(follow(W, { start: 5, count: 5 }, [48, 72])).toEqual({ start: 10, count: 5 });
   });
 
   it('notes outside the range are ignored', () => {

@@ -338,6 +338,9 @@ function openSheet(s: HTMLElement | null): void {
   }
   sheet = s;
   if (s === settingsSheet) timingPanel.show({ timing: settings.timing, marks: settings.timingMarks });
+  // Wide screens: the song popover opens under its button, wherever the notes start (the pedal panel moves them right).
+  if (s === songSheet) songSheet.style.left = matchMedia('(min-width: 760px)').matches
+    ? `${songBtn.getBoundingClientRect().left - $('stage').getBoundingClientRect().left}px` : '';
   if (s && s !== builder.el) s.hidden = false;
   if (s === songSheet && songSheet.hidden === false && songBtn.getAttribute('aria-pressed') !== 'true') library.reveal(song.id); // opens where the song is
   songBtn.setAttribute('aria-pressed', String(s === songSheet));

@@ -40,6 +40,24 @@ export function clampWindow(whites: readonly number[], w: KeyWindow): KeyWindow 
 }
 
 /**
+ * Notes due wider than the window (a bass note and a melody note far apart on
+ * a narrow keyboard): the window showing as many of them as it can, moving as
+ * little as possible; between two equally near, the higher (the melody).
+ * Centring between them would show none.
+ */
+function mostNotes(whites: readonly number[], w: KeyWindow, at: readonly number[]): KeyWindow {
+  const n = w.count;
+  let best = clampWindow(whites, w), bestScore = -Infinity;
+  for (let start = 0; start + n <= whites.length; start++) {
+    const shown = at.filter((i) => i >= start && i < start + n).length;
+    if (!shown) continue;
+    const score = shown * whites.length * 4 - Math.abs(start - w.start) * 2 + (start > w.start ? 1 : 0);
+    if (score > bestScore) { bestScore = score; best = { start, count: n }; }
+  }
+  return best;
+}
+
+/**
  * Move the window as little as possible so the notes are inside it, with a
  * key to spare at the edge where possible; notes wider than the window: centre
  * on them. Notes outside the full range are ignored.
@@ -50,7 +68,7 @@ export function follow(whites: readonly number[], w: KeyWindow, notes: readonly 
   const lo = whiteIndex(whites, Math.min(...inRange), 'below');
   const hi = whiteIndex(whites, Math.max(...inRange), 'above');
   const n = w.count;
-  if (hi - lo + 1 > n) return clampWindow(whites, { start: Math.round((lo + hi + 1 - n) / 2), count: n });
+  if (hi - lo + 1 > n) return mostNotes(whites, w, inRange.map((m) => whiteIndex(whites, m, 'below')));
   // All the notes first; then a key to spare on the side it moved to, if no note leaves.
   let start = w.start;
   if (lo < start) start = lo;
