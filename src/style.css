@@ -292,8 +292,7 @@ body:not(.editing) .roll { display: none; }
 .tp-speed input { width: min(320px, 50vw); height: 44px; }
 .tp-speed output { font-variant-numeric: tabular-nums; min-width: 4ch; }
 
-.outside { color: var(--left); }
-.outside[hidden], .rangepicker[hidden] { display: none; }
+.rangepicker[hidden] { display: none; }
 button.primary { background: var(--right); border-color: var(--right); }
 
 /* --- keyboard range picker --- */
@@ -395,8 +394,8 @@ button.primary { background: var(--right); border-color: var(--right); }
 .readout-btn { display: inline-flex; align-items: center; min-height: 32px; padding: 0 10px; background: #14161ccc; border-color: transparent; color: var(--muted); font-size: 14px; gap: 12px; }
 .readout-btn #progress { color: var(--text); font-weight: 600; }
 .restart { min-height: 32px; font-size: 14px; }
-.readout .mode:empty, .readout .outside[hidden] { display: none; }
-.readout .mode, .readout .outside { background: #14161ccc; border-radius: 8px; padding: 3px 8px; font-size: 14px; }
+.readout .mode:empty { display: none; }
+.readout .mode { background: #14161ccc; border-radius: 8px; padding: 3px 8px; font-size: 14px; }
 
 /* Sheets slide up over the notes; the keyboard below stays where it is and playable. */
 .sheet {

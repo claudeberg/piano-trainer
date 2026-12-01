@@ -124,7 +124,7 @@ export class InstrumentPanel {
       button('Done', 'Close the instrument builder', () => h.done(), 'primary'));
 
     // Harmonic drawbars, sized for fingers: a full-width row of bars. A finger
-    // sets the bar it touched to its height and stays on that bar wherever it
+    // moves the bar it touched up or down (see fingers below) and stays on that bar wherever it
     // slides, so a neighbour cannot change by accident; several fingers can each
     // set one. Each bar shows its level.
     this.harm = document.createElement('div');
@@ -150,11 +150,14 @@ export class InstrumentPanel {
       barsEl.append(b);
       this.bars.push(b);
     }
-    /** Which bar each finger is on. */
-    const fingers = new Map<number, number>();
-    const setBar = (i: number, y: number) => {
-      const r = this.bars[i].getBoundingClientRect();
-      const v = Math.round(Math.max(0, Math.min(1, (r.bottom - y) / r.height)) * 100) / 100;
+    /**
+     * Which bar each finger is on. Touch is relative: the bar moves by how far
+     * the finger moves from where it touched (from the bar's level then), so
+     * touching a bar never makes it jump. Mouse and pen set the level under the pointer.
+     */
+    const fingers = new Map<number, { i: number; rel: { y0: number; v0: number } | null }>();
+    const setBar = (i: number, v: number) => {
+      v = Math.round(Math.max(0, Math.min(1, v)) * 100) / 100;
       const hs = [...this.def.harmonics];
       while (hs.length < HARMONICS) hs.push(0);
       if (hs[i] === v) return;
@@ -165,18 +168,23 @@ export class InstrumentPanel {
       this.drawBars();
       this.changed();
     };
+    const levelAt = (i: number, y: number, f: { y0: number; v0: number } | null) => {
+      const r = this.bars[i].getBoundingClientRect();
+      return f ? f.v0 + (f.y0 - y) / r.height : (r.bottom - y) / r.height;
+    };
     bindPointers(barsEl, {
       down: (e) => {
         const bar = (e.target as HTMLElement | null)?.closest<HTMLElement>('.ib-bar');
         if (!bar) return;
         e.preventDefault();
         const i = this.bars.indexOf(bar);
-        fingers.set(e.pointerId, i);
-        setBar(i, e.clientY);
+        const rel = e.pointerType === 'touch' ? { y0: e.clientY, v0: this.def.harmonics[i] ?? 0 } : null;
+        fingers.set(e.pointerId, { i, rel });
+        if (!rel) setBar(i, levelAt(i, e.clientY, null));
       },
       move: (e) => {
-        const i = fingers.get(e.pointerId);
-        if (i !== undefined) setBar(i, e.clientY);
+        const f = fingers.get(e.pointerId);
+        if (f) setBar(f.i, levelAt(f.i, e.clientY, f.rel));
       },
       up: (e) => { fingers.delete(e.pointerId); },
     });

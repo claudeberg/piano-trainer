@@ -86,7 +86,7 @@ tap it to move along; in a song it follows the notes to play.
   while bent; a key reached by sliding can be bent too.
 
 - **🎛** (next to the sound) opens the **instrument builder** above the keys,
-  so you can play while you tweak: harmonics (drag the drawbars), attack,
+  so you can play while you tweak: harmonics (drag the drawbars: on a touch screen a bar moves by how far the finger moves, from where it was; with a mouse it jumps to the pointer), attack,
   decay, sustain level, **sustain fade** (how long a held note takes to die
   away, or Never), release, loudness, wah and vibrato. Changing a built-in
   sound makes your own copy (*My instruments*), kept on the device; Copy and

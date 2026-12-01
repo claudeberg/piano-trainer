@@ -21,7 +21,6 @@ import { RangePicker } from './ui/rangePicker';
 import { KeyStrip, MIN_WHITE_PX, whitesOf, windowRange, clampWindow, follow, type KeyWindow } from './ui/keyWindow';
 import { TimingPanel } from './ui/timingPanel';
 import { Conductor } from './timing';
-import { midiToName } from './music/notes';
 import { SOUNDS, DEFAULT_SOUND, builtInSound, VELOCITY_REF, type SoundDef } from './audio/synth';
 import { Player } from './audio/player';
 import { loadInstruments, saveInstruments, newInstrumentId, cloneSound } from './audio/instruments';
@@ -503,19 +502,11 @@ function applyRange(): void {
   picker.setFitted(songRange());
   const [lo, hi] = chosenRange(song.events.map((e) => e.midi));
   editorSpan = null;
-  const hands = handsOf(settings.hands);
-  const events = song.events.filter((e) => hands.has(e.hand));
   fullRange = [lo, hi];
   keyWin = null;
   shownRange = '';
   fitWindow();
   showKeys();
-  // Notes outside the shown keys cannot be seen or tapped: say so.
-  const notes = events.map((e) => e.midi);
-  const min = Math.min(...notes), max = Math.max(...notes);
-  const outside = $('outside');
-  outside.hidden = !notes.length || (min >= lo && max <= hi);
-  outside.textContent = `Song uses ${midiToName(min)}–${midiToName(max)}: some notes are outside the keys`;
   render();
 }
 
