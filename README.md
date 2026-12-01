@@ -27,15 +27,21 @@ tap it to move along; in a song it follows the notes to play.
   length the time it was held: blue from the screen keys, green from the
   piano when **🎤 Listen** is on. The keys show C3–B4 unless **Keys** sets
   a range.
-- **Song** opens the library: 15 songs (public-domain melodies: nursery
-  and folk tunes, Ode to Joy, Jingle Bells, Happy Birthday, Petzold's Minuet
-  in G, the opening of Für Elise, the C major scale), each at up to three
-  levels. The right hand is the same at every level; the left hand grows:
-  **Beginner** holds one bass note per bar, **Easy** plays the root of each
-  chord, **Intermediate** plays broken chords (Alberti bass, or oom-pah-pah
-  in 3/4; contrary motion for the scale). A level is left out where it
-  would equal another (one chord per bar), and Für Elise has Beethoven's
-  own left hand as Easy. **Left / Right / Both** choose the hands.
+- **Song** opens the library:
+  - **Songs**: seven short songs (C major scale, Mary Had a Little Lamb,
+    Twinkle Twinkle, Frère Jacques, Ode to Joy, the Jingle Bells chorus,
+    the opening of Für Elise) with simple left hands, at normal playing
+    tempo (they have no published tempo: typical values, chosen).
+  - **Pieces**: 13 complete piano pieces, both hands as written, grouped by
+    G. Henle Verlag's level of difficulty (1–9; 1–3 is "easy"): Petzold's
+    Minuets in G major and G minor, Burgmüller Op. 100 nos. 1–2 (level 1);
+    Schumann's Album for the Young nos. 1, 2, 3, 5 and Bach's Prelude in C
+    (level 2); Schumann nos. 8 and 10, Clementi's Sonatina Op. 36 no. 1
+    (1st movement) and Für Elise (level 3). Tempo is the score's (the
+    typesetter's; Bach, Petzold, Clementi and Beethoven left no metronome
+    marks). Repeats are played where the score writes them out.
+  - **Left / Right / Both** choose the hands; **Speed** (Settings) slows a
+    song down for practice.
 - **🎤 Listen** listens to a real piano (allow the microphone). Next to it,
   choose the listener: **Built-in** (default) or **Neural** (a 54 MB model,
   downloaded once and kept on the device; see below).
@@ -257,7 +263,17 @@ npm run fixtures   # real-piano test audio (needs ffmpeg for the tests)
 npm test           # unit + real-recording tests
 npm run dev
 npm run build
+# Rebuild src/music/library.json from the Mutopia scores (needs Python 3:
+# pip install lilypond mido)
+python3 scripts/library/build.py
 ```
+
+The pieces come from the [Mutopia Project](https://www.mutopiaproject.org)
+(`scripts/library/pieces.json`: score paths at a pinned commit, Henle level
+and its source page, and one documented fix of a typo in a score). Each
+piece's typesetter, source edition and licence are in `library.json`: public
+domain, or CC BY-SA 2.5/3.0 (the Schumann pieces, typeset by Philippe
+Hézaine), whose note data stays under the same licence.
 
 Pushing to `main` runs the tests, builds, and force-pushes `dist/` to the
 `gh-pages` branch, which GitHub Pages serves

@@ -6,9 +6,10 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { SAMPLE_RATE } from '../vendor/piano-listener/src/nmf/spectrum';
 import { StreamResampler } from '../vendor/piano-listener/src/resample';
 import { parseVoice, type Hand } from '../src/music/score';
+import { SONGS } from '../src/music/songs';
 import { nameToMidi } from '../src/music/notes';
 import { haveFixtures, SalamanderPiano, type RealStrike } from './real';
-import { listen, performance, LISTEN_SONGS } from './listen.helpers';
+import { listen, performance } from './listen.helpers';
 
 // Each test analyses up to ~40 s of audio; allow 60 s per test (default is 5 s).
 describe.runIf(haveFixtures)('wait-mode listening on real piano recordings (Salamander Yamaha C5)', { timeout: 60_000 }, () => {
@@ -19,7 +20,7 @@ describe.runIf(haveFixtures)('wait-mode listening on real piano recordings (Sala
 
   const both = new Set<Hand>(['L', 'R']);
   const allLatencies: number[] = [];
-  for (const song of LISTEN_SONGS) {
+  for (const song of SONGS) {
     it(`${song.id}: both hands, human timing (+/-25 ms), completes with no false mistakes`, () => {
       const p = performance(song.id, both, song.id === 'fur-elise' ? 110 : 80, 25);
       const r = listen(p.events, both, render(p.strikes));
