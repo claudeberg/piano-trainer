@@ -14,6 +14,11 @@
 // Form controls are exempt so buttons, the song picker and the checkbox
 // keep working; they are not absolutely positioned, so touch-action covers them.
 //
+// Scrolling areas (the sheets, toolbars that scroll sideways on a phone) are
+// exempt too: cancelling touchstart also cancels the scroll it would start.
+// There a double tap is stopped by cancelling only its second touch: a quick
+// second touch near the first (a scroll is one touch, so it is not affected).
+//
 // Pinch:
 // - gesture*: WebKit-only pinch events (iOS, and macOS Safari trackpad).
 // - touchmove with 2+ touches: fallback in case a gesture event slips through.
@@ -21,13 +26,23 @@
 //
 // Listeners must be non-passive, otherwise preventDefault() is ignored.
 const CONTROLS = 'button, select, input, label, a';
+const SCROLLERS = '.sheet, .bar, .edtools';
+/** A second touch this soon (ms) and this close (CSS px) to the first is a double tap. */
+const DOUBLE_TAP_MS = 350;
+const DOUBLE_TAP_PX = 30;
 
 export function disableZoom(target: EventTarget = document): void {
   const block = (e: Event) => e.preventDefault();
   const opts: AddEventListenerOptions = { passive: false };
+  let last = { t: -Infinity, x: 0, y: 0 };
   target.addEventListener('touchstart', (e) => {
     const el = e.target as Element | null;
-    if (!el?.closest?.(CONTROLS)) e.preventDefault();
+    if (el?.closest?.(CONTROLS)) return;
+    if (!el?.closest?.(SCROLLERS)) { e.preventDefault(); return; }
+    const t = (e as TouchEvent).touches[0];
+    const now = performance.now();
+    if (now - last.t < DOUBLE_TAP_MS && Math.hypot(t.clientX - last.x, t.clientY - last.y) < DOUBLE_TAP_PX) e.preventDefault();
+    last = { t: now, x: t.clientX, y: t.clientY };
   }, opts);
   // Selection loupe and long-press menu: tap + long press starts a selection
   // that CSS cannot stop (https://bugs.webkit.org/show_bug.cgi?id=296492).
