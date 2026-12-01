@@ -376,9 +376,12 @@ button.primary { background: var(--right); border-color: var(--right); }
 .song-btn { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-start; gap: 0; text-align: left; }
 .song-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .song-hands { color: var(--muted); white-space: pre; }
+.song-btn[aria-pressed='true'] .song-hands, .song-btn[aria-pressed='true'] .chev { color: #ffffffc0; }
 .song-btn .chev { margin-left: auto; padding-left: 8px; color: var(--muted); }
 .top .icon { flex: none; width: 44px; padding: 0; justify-content: center; }
-.top .rec { color: #ff6b6b; }
+.top .icon { display: inline-flex; align-items: center; }
+.top .rec { color: #ff6b6b; } /* the dot; its label stays the text colour */
+.top .rec .lbl { color: var(--text); }
 .top .rec[aria-pressed='true'], .top .rec:active { color: #fff; }
 
 /* Over the notes, top left: progress (tap it for Restart) and what the app is doing. */
@@ -409,7 +412,6 @@ button.primary { background: var(--right); border-color: var(--right); }
 .sheet-row select { max-width: 60%; }
 .sheet-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .sheet-cols { display: grid; grid-template-columns: 1fr; gap: 0 32px; }
-@media (min-width: 760px) { .sheet-cols { grid-template-columns: 1fr 1fr; } }
 /* On/off switches. */
 input.switch { appearance: none; -webkit-appearance: none; width: 51px; height: 31px; border-radius: 16px; background: #3a4050; position: relative; margin: 0; flex: none; transition: background 150ms; }
 input.switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff; transition: left 150ms; }
@@ -418,12 +420,9 @@ input.switch:checked::after { left: 22px; }
 /* The timing choices, inside the settings sheet. */
 .timingpanel.embedded { padding: 0; background: none; display: block; }
 .timingpanel.embedded .tp-done { display: none; }
-.timingpanel.embedded .tp-grid { grid-template-columns: max-content 1fr; padding: 8px 0; }
-/* Phones: each timing choice under its label (the button rows are wider than half the screen). */
-@media (max-width: 760px) {
-  .timingpanel.embedded .tp-grid { grid-template-columns: 1fr; gap: 4px; }
-  .timingpanel.embedded .tp-grid .tp-label { margin-top: 8px; }
-}
+/* Each timing choice under its label: the settings sheet is a phone's width or a side panel. */
+.timingpanel.embedded .tp-grid { grid-template-columns: 1fr; gap: 4px; padding: 4px 0 8px; }
+.timingpanel.embedded .tp-grid .tp-label { margin-top: 8px; }
 /* The instrument builder is a sheet too: the panel rules for "above the keys" do not apply. */
 .instpanel.sheet { display: flex; }
 .instpanel.sheet[hidden] { display: none; }
@@ -436,3 +435,34 @@ input.switch:checked::after { left: 22px; }
 .ks-white { border-right: 1px solid #b8b8b0; }
 .ks-black { height: 60% !important; background: #222; z-index: 1; }
 .ks-win { position: absolute; top: -2px; bottom: -2px; border: 3px solid var(--right); border-radius: 7px; background: #4f8cff2e; pointer-events: none; }
+
+/* Top bar icons: text labels appear on wide screens. */
+.top .lbl { display: none; }
+
+/* ---- iPad and desktop (760 px and wider) ---- */
+@media (min-width: 760px) {
+  /* Top bar: the song button as wide as its title; Listen, Record and Settings to the right, labelled. */
+  .song-btn { flex: 0 1 auto; max-width: 440px; }
+  .top #listen { margin-left: auto; }
+  .top .icon { width: auto; padding: 0 14px; gap: 8px; }
+  .top .lbl { display: inline; }
+  /* Settings: a panel on the right, between the top bar and the keys; the notes stay in view. */
+  #settingsSheet {
+    left: auto; top: 0; width: min(420px, 100%); max-height: none;
+    border-radius: 16px 0 0 16px; border-top: 0; border-left: 1px solid #3a4050;
+    box-shadow: -8px 0 30px #0008;
+  }
+  /* Song: a popover under the song button. */
+  #songSheet {
+    left: 8px; right: auto; top: 6px; bottom: auto; width: min(400px, calc(100% - 16px));
+    border-radius: 14px; border: 1px solid #3a4050; box-shadow: 0 10px 30px #0009;
+  }
+  /* The readout stays clear of the song popover's corner: nothing to do, the popover covers it while open. */
+}
+
+/* Mouse and trackpad: hover and keyboard-focus feedback. */
+@media (hover: hover) {
+  button:hover:not(:disabled), select:hover { filter: brightness(1.18); }
+  .key:hover { filter: brightness(0.96); }
+}
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--right); outline-offset: 2px; }

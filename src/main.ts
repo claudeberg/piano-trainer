@@ -287,6 +287,10 @@ function openSheet(s: HTMLElement | null): void {
   settingsBtn.setAttribute('aria-pressed', String(s === settingsSheet));
 }
 songBtn.addEventListener('click', () => openSheet(sheet === songSheet ? null : songSheet));
+// Esc closes the open sheet (keyboard and desktop); the editor has its own shortcuts.
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && sheet && !editor.active) { openSheet(null); e.preventDefault(); }
+});
 settingsBtn.addEventListener('click', () => openSheet(sheet === settingsSheet ? null : settingsSheet));
 for (const b of document.querySelectorAll<HTMLButtonElement>('.sheet [data-close]')) b.addEventListener('click', () => openSheet(null));
 // A tap on the notes (outside the open sheet) closes it.
