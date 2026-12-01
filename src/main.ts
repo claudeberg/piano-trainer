@@ -110,6 +110,7 @@ function fillSongList(): void {
     b.type = 'button';
     b.textContent = label;
     if (title) b.title = title;
+    b.dataset.song = id;
     b.setAttribute('aria-pressed', String(id === song.id));
     b.addEventListener('click', () => selectSong(id));
     return b;

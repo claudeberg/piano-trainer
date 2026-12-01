@@ -399,7 +399,8 @@ button.primary { background: var(--right); border-color: var(--right); }
 
 /* Sheets slide up over the notes; the keyboard below stays where it is and playable. */
 .sheet {
-  position: absolute; left: 0; right: 0; bottom: 0; max-height: 100%; overflow-y: auto; z-index: 20;
+  /* A strip of notes stays above the tallest sheet (the song library): tapping it closes the sheet. */
+  position: absolute; left: 0; right: 0; bottom: 0; max-height: calc(100% - 48px); overflow-y: auto; z-index: 20;
   background: var(--panel); border-top: 1px solid #3a4050; border-radius: 16px 16px 0 0;
   box-shadow: 0 -8px 30px #0008; padding: 10px 16px 16px;
 }
