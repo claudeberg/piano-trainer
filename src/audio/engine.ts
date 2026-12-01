@@ -34,8 +34,9 @@ const STALL_RATIO = 0.5;
  *   (WebKit bug 221334: the output write-ahead is fixed when the context
  *   starts playing; reported again after the two were merged). Neither is
  *   closed or replaced while it works: an interrupted (screen lock, call) or
- *   suspended context is resumed on the next touch and when the page is
- *   visible again, and replaced only if resume() fails.
+ *   suspended context is resumed when the page is visible again and on the
+ *   next gesture (a finger lifting, a click, a key: see unlock), and replaced
+ *   only if resume() fails.
  * - Audio session type (iOS 17+ API), iPhone/iPad only, changed at most once:
  *   "playback" from the start, so the silent switch does not mute the keys
  *   (the default "auto" plays Web Audio on the ambient channel), then
@@ -69,11 +70,19 @@ export class AudioEngine {
     /** The microphone stopped by itself (iOS ended it): the next listen starts it again. */
     private readonly onMicEnded: () => void = () => {},
   ) {
-    // Start audio on the first touch anywhere (Safari starts audio only in a
-    // gesture), not on the first note: starting takes a moment on iOS.
+    // Start audio on the first touch anywhere, not on the first note: starting
+    // takes a moment on iOS. A finger going down is not a user gesture to
+    // Safari (the HTML activation events are pointerup / touchend / click /
+    // keydown, and pointerdown only for a mouse), so started there the context
+    // stays suspended; it is made there (so it is ready) and started, or woken
+    // after the page was away, when the finger lifts.
     document.addEventListener('pointerdown', () => { this.get(); }, { capture: true });
+    for (const type of ['pointerup', 'touchend', 'click', 'keydown']) {
+      document.addEventListener(type, () => this.unlock(), { capture: true, passive: true });
+    }
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) return;
+      if (document.hidden) { this.primed = null; return; } // back: the next gesture plays the silence again
+      // Waking here is allowed on some browsers; on iOS it is refused, and the next gesture (unlock) does it.
       if (this.ctx) this.resume(this.ctx);
       if (this.micCtx) void this.micCtx.resume().catch(() => { /* rebuilt on next capture */ });
     });
@@ -101,6 +110,25 @@ export class AudioEngine {
     if (this.ctx.state !== 'running') this.resume(this.ctx);
     return { ctx: this.ctx, synth: this.synth! };
   }
+
+  /**
+   * In a user gesture: start (or wake) the sound context and play a moment of
+   * silence on it, which is what makes iOS switch the output on (a context can
+   * report "running" and still be silent until it has played in a gesture).
+   */
+  private unlock(): void {
+    const wasRunning = this.ctx?.state === 'running' && this.primed === this.ctx;
+    const { ctx } = this.get();
+    if (wasRunning && this.primed === ctx) return;
+    this.primed = ctx;
+    const b = ctx.createBuffer(1, 1, ctx.sampleRate); // one silent sample
+    const src = ctx.createBufferSource();
+    src.buffer = b;
+    src.connect(ctx.destination);
+    src.start(0);
+  }
+  /** The context silence was last played on in a gesture (see unlock). */
+  private primed: AudioContext | null = null;
 
   /** The synth if audio has started (for releasing notes without starting audio). */
   get current(): Synth | null { return this.synth; }
