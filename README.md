@@ -36,7 +36,9 @@ setting (`src/ui/motion.ts`, `src/ui/keyMotion.ts`, and the motion section of
 Sound starts with the first tap anywhere (when the finger lifts: iPhone and
 iPad allow sound only from a finished tap, a click or a key, not from a finger
 going down), and after coming back to the page it is woken by the next tap
-(`src/audio/engine.ts`). Before the first tap the browser allows no sound.
+(`src/audio/engine.ts`). Before the first tap the browser allows no sound: when
+the very first tap is on a key, its note sounds when the finger lifts (for
+0.4 s) instead of not at all.
 
 - **Free play** (first in the song list, and the default): no song, just
   play. Each note rises up from its key while held and floats away, its

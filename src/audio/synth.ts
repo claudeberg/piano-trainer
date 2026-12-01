@@ -346,6 +346,8 @@ export class Synth {
    * curve of the MIDI DLS Level 1 spec (assumed; any monotonic curve would do here).
    */
   noteOn(midi: number, velocity = VELOCITY_REF): void {
+    // Not yet allowed to sound (iOS: before the first finished tap): kept, to be played once it is (see takeUnheard).
+    if (this.ctx.state !== 'running') this.unheard.push({ midi, velocity, at: performance.now() });
     this.noteOff(midi);
     const samples = this.sound.sampled ? pianoSamples() : null;
     if (samples) { this.sampleOn(samples, midi, velocity); return; }
@@ -461,6 +463,16 @@ export class Synth {
     // Damped by a half-pedal: inaudible after ~5 of its time constants (-43 dB).
     const damped = Number.isFinite(v.damp.tau) ? v.damp.t0 + 5 * v.damp.tau : Infinity;
     return Math.max(0, Math.min(v.until, damped) - t);
+  }
+
+  /** Notes played while the context could not sound (and when, performance.now() ms). */
+  private unheard: { midi: number; velocity: number; at: number }[] = [];
+
+  /** The notes played while the context could not sound, since the last call. */
+  takeUnheard(): { midi: number; velocity: number; at: number }[] {
+    const u = this.unheard;
+    this.unheard = [];
+    return u;
   }
 
   noteOff(midi: number): void {
