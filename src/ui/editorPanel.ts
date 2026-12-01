@@ -526,7 +526,7 @@ export class EditorPanel {
     const run = (f: () => void) => { e.preventDefault(); f(); };
     if (mod && k === 'z') run(() => (e.shiftKey ? this.ed.redo() : this.ed.undo()));
     else if (mod && k === 'y') run(() => this.ed.redo());
-    else if (mod && k === 'a') run(() => { this.stepSel = ''; this.ed.selectAll(); this.refresh(); });
+    else if (mod && k === 'a') run(() => { this.stepSel = ''; this.ed.selectAll(); this.refresh(); this.previewSelection(); }); // as the All button
     else if (mod && k === 'c') run(() => { this.ed.copy(); this.refresh(); });
     else if (mod && k === 'x') run(() => this.ed.cut());
     else if (mod && k === 'v') run(() => this.ed.paste());

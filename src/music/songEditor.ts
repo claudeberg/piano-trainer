@@ -95,6 +95,12 @@ export class SongEditor {
     }
     this.changed();
   }
+  /** These notes, added to the selection or as the new selection. */
+  selectIds(ids: Iterable<number>, add: boolean): void {
+    if (!add) this.selected.clear();
+    for (const id of ids) this.selected.add(id);
+    this.changed();
+  }
   setCursor(beat: number): void { this.cursor = Math.max(0, clean(beat)); this.changed(); }
 
   // ---- adding ----

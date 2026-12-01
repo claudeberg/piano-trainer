@@ -41,11 +41,13 @@ const MIN_NOTE_PX = 5;
 const MIN_PPB = 12;
 const MAX_PPB = 400;
 
+/** What releasing a click on an already selected note (not dragged) does; see down(). */
+type Again = 'none' | 'toggle' | 'only';
 type Gesture =
   | { kind: 'pending'; x0: number; y0: number; timer: number; add: boolean; addBox: boolean; box: boolean }
   | { kind: 'scroll'; y0: number; scroll0: number; lastX: number }
   | { kind: 'marquee'; x0: number; y0: number; x: number; y: number; add: boolean }
-  | { kind: 'move' | 'resize'; x0: number; y0: number; anchor: EditNote; midi0: number | null; moved: boolean; toggleOff: boolean; lastMidi: number }
+  | { kind: 'move' | 'resize'; x0: number; y0: number; anchor: EditNote; midi0: number | null; moved: boolean; again: Again; lastMidi: number }
   | { kind: 'pinch'; dy0: number; ppb0: number; beat: number };
 
 /** Sideways movement is passed out: the keys shown belong to the panel and the keyboard. */
@@ -89,6 +91,8 @@ export class PianoRoll {
     new ResizeObserver(() => this.resize()).observe(this.el);
     bindPointers(this.el, { down: (e) => this.down(e), move: (e) => this.move(e), up: (e, c) => this.up(e, c) });
     this.el.addEventListener('wheel', (e) => this.wheel(e), { passive: false });
+    // Right-click is not a menu here: the browser's own menu over the notes only gets in the way.
+    this.el.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
   setRange(low: number, high: number): void { this.setLayout(keyLayout(low, high)); }
@@ -208,10 +212,15 @@ export class PianoRoll {
         else this.editor.selectOnly(id);
       }
       this.editor.dragStart();
-      this.preview(hit.note.midi);
+      // Heard as selected: the note, or the whole selection it belongs to.
+      if (this.editor.selected.size > 1) this.nav.selected(); else this.preview(hit.note.midi);
+      // Clicked again without moving (on release): with Shift / cmd / ctrl / Multi it is toggled
+      // off; otherwise, in a selection of several, only it stays selected; and with a mouse, the
+      // only selected note is deselected (a finger keeps it, to drag it again).
+      const again: Again = !wasSelected ? 'none' : add ? 'toggle' : this.editor.selected.size > 1 ? 'only' : e.pointerType === 'mouse' ? 'toggle' : 'none';
       this.gesture = {
         kind: hit.zone, x0: p.x, y0: p.y, anchor: { ...hit.note }, midi0: this.keyAt(p.x)?.midi ?? null,
-        moved: false, toggleOff: wasSelected, lastMidi: hit.note.midi,
+        moved: false, again, lastMidi: hit.note.midi,
       };
       return;
     }
@@ -223,7 +232,14 @@ export class PianoRoll {
   }
 
   private move(e: PointerLike): void {
-    if (!this.pointers.has(e.pointerId)) return;
+    if (!this.pointers.has(e.pointerId)) {
+      // A mouse hovering: the pointer shows what a drag from here does.
+      if (e.pointerType === 'mouse') {
+        const p = this.local(e), hit = this.noteAt(p.x, p.y);
+        this.el.style.cursor = hit ? (hit.zone === 'resize' ? 'ns-resize' : 'grab') : '';
+      }
+      return;
+    }
     const p = this.local(e);
     this.pointers.set(e.pointerId, p);
     const g = this.gesture;
@@ -269,7 +285,10 @@ export class PianoRoll {
           const dp = now !== undefined && g.midi0 !== null ? now - g.midi0 : 0;
           this.editor.dragMove(dt, dp);
           const midi = this.editor.notes.find((n) => n.id === g.anchor.id)?.midi ?? g.lastMidi;
-          if (midi !== g.lastMidi) { g.lastMidi = midi; this.preview(midi); }
+          if (midi !== g.lastMidi) {
+            g.lastMidi = midi;
+            if (this.editor.selected.size > 1) this.nav.selected(); else this.preview(midi); // the whole selection moved
+          }
         } else {
           const end0 = g.anchor.start + g.anchor.dur;
           this.editor.dragResize(snap(end0 + raw, this.grid) - end0);
@@ -308,19 +327,25 @@ export class PianoRoll {
         return;
       }
       case 'marquee': {
-        const [b0, b1] = [this.beatAt(g.y0), this.beatAt(g.y)].sort((a, b) => a - b);
-        const ka = this.keyAt(Math.min(g.x0, g.x)) ?? this.keys[0];
-        const kb = this.keyAt(Math.max(g.x0, g.x)) ?? this.keys[this.keys.length - 1];
-        if (!cancelled && ka && kb) {
-          this.editor.selectRect(b0, b1, ka.midi, kb.midi, g.add);
-          if (this.editor.selected.size) this.nav.selected();
+        if (!cancelled) {
+          // The notes the box touches as they are drawn. (By key range, a box edge over the part
+          // of a white key's column a black key covers left that white key's notes out.)
+          const [x0, x1] = [g.x0, g.x].sort((a, b) => a - b), [y0, y1] = [g.y0, g.y].sort((a, b) => a - b);
+          const hit = this.editor.notes.filter((n) => {
+            const r = this.rectOf(n);
+            return !!r && r.x <= x1 && r.x + r.w >= x0 && r.top <= y1 && r.bottom >= y0;
+          });
+          this.editor.selectIds(hit.map((n) => n.id), g.add);
+          if (hit.length) this.nav.selected();
         }
         this.invalidate();
         return;
       }
       case 'move': case 'resize':
         this.editor.dragEnd();
-        if (!g.moved && g.toggleOff && !cancelled) this.editor.toggle(g.anchor.id);
+        if (g.moved || cancelled) return;
+        if (g.again === 'toggle') this.editor.toggle(g.anchor.id);
+        else if (g.again === 'only') this.editor.selectOnly(g.anchor.id);
         return;
       default:
         return;

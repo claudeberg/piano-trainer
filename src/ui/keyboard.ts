@@ -83,6 +83,7 @@ export class Keyboard {
   ) {
     this.el = document.createElement('div');
     this.el.className = 'keyboard';
+    this.el.addEventListener('contextmenu', (e) => e.preventDefault()); // right-click (or a long press) on a key is no menu
     new ResizeObserver(() => this.fitLabels()).observe(this.el);
     // A finger keeps reporting while it slides between keys (see bindPointers).
     bindPointers(this.el, {
