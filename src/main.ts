@@ -498,7 +498,24 @@ keyboard.onLit = (midis) => strip.setLit(midis);
 /** Notes the player is to play now (the window keeps them on screen). */
 function notesDue(): number[] {
   const step = session.current;
-  return step ? step.events.filter((e) => !session.isPlayed(e.midi)).map((e) => e.midi) : [];
+  if (!step) return [];
+  const due = step.events.filter((e) => !session.isPlayed(e.midi));
+  // While a song plays back (Play, or Play back of a play) both hands come by in turn: the keys
+  // stay with the right hand while it has notes due, sounding or starting within a bar, instead
+  // of jumping to each left-hand note and back. Practising, the keys show the notes to play.
+  if (player?.playing || replay) {
+    const dueRight = due.filter((e) => e.hand === 'R');
+    if (dueRight.length) return dueRight.map((e) => e.midi); // a chord of both hands: the right hand's part
+    const hands = handsOf(settings.hands);
+    const t = step.start;
+    const right = hands.has('R') ? song.events.filter((e) => e.hand === 'R') : [];
+    const sounding = right.filter((e) => e.start <= t && e.start + e.dur > t);
+    // Not sounding: the right hand's next notes, if they come within a bar.
+    const next = right.filter((e) => e.start > t && e.start < t + song.beatsPerBar).reduce((m, e) => Math.min(m, e.start), Infinity);
+    const focus = sounding.length ? sounding : right.filter((e) => e.start === next);
+    if (focus.length) return focus.map((e) => e.midi);
+  }
+  return due.map((e) => e.midi);
 }
 
 /** The range chosen for a song's notes: fitted to them, or the fixed range set under Keys. */

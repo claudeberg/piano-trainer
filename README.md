@@ -86,7 +86,10 @@ starts sound by itself.
 - **▶ Play** (in a song) plays the hands shown from the notes at the keys
   (from the start once the song is done), at its tempo times Speed. The notes
   fall and the keys light as each note sounds; **■ Stop**, a key press or
-  dragging the notes stops it, and practice goes on from there. Nothing is
+  dragging the notes stops it, and practice goes on from there. When the keys
+  shown are a part of the keyboard (narrow screens), they follow the right
+  hand during playback (also Play back of a play) while it has notes due,
+  sounding or coming within a bar, instead of jumping to each left-hand note. Nothing is
   judged while it plays (the microphone would hear the speaker).
 - **🎤 Listen** listens to a real piano (allow the microphone). Next to it,
   choose the listener: **Built-in** (default) or **Neural** (a 54 MB model,
