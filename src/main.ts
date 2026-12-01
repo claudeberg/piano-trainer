@@ -125,7 +125,7 @@ function libraryEntries(): LibraryEntry[] {
   ];
 }
 /** The library in practice's Song sheet (choose to practise) and in the editor's (choose to edit; no Free play). */
-const library = new SongLibraryView(libraryEntries, (id) => selectSong(id), FREE_PLAY);
+const library = new SongLibraryView(libraryEntries, pickSong, FREE_PLAY);
 const editorLibrary = new SongLibraryView(libraryEntries, (id) => editFromLibrary(id), null);
 songList.append(library.el);
 $('edSongList').append(editorLibrary.el);
@@ -140,6 +140,18 @@ function fillSongList(): void {
 function persistSongs(): void {
   if (!saveUserSongs(userSongs)) showError('Could not save your songs on this device (storage full, or private browsing).');
   if (editor.active) fillEditorSongList(); // titles and the list of your songs
+}
+
+/**
+ * A song picked in the library: the keys fit it again (Fit song back on, also
+ * after the range was set by hand under Keys), then it loads.
+ */
+function pickSong(id: string): void {
+  if (!settings.keys.fit) {
+    settings.keys = { ...settings.keys, fit: true }; // the hand-set range is kept for when Fit song is turned off again
+    if (keysBtn.getAttribute('aria-pressed') === 'true') picker.show(settings.keys, rangeFor((findSong(id) ?? SONGS[0]).events.map((e) => e.midi)));
+  }
+  selectSong(id);
 }
 
 function selectSong(id: string): void {
