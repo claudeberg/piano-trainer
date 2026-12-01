@@ -2,7 +2,7 @@ import { SongEditor, snap } from '../music/songEditor';
 import { exportMidi, importMidi, toTimed, LOWEST, HIGHEST, CHORD_S, type UserSong } from '../music/userSongs';
 import { Player } from '../audio/player';
 import type { Synth } from '../audio/synth';
-import type { LiveEvent } from '../audio/liveTranscriber';
+import type { LiveEvent } from '../../vendor/piano-listener/src/nmf/liveTranscriber';
 import type { RecordSource } from '../settings';
 import { PianoRoll } from './pianoRoll';
 import { rangeFor } from './layout';

@@ -2,8 +2,8 @@
 // In:  { templates: number[][] | null }  (first message: start, optionally with calibrated templates)
 //      { audio: Float32Array }           (22050 Hz chunks)
 // Out: { events: LiveEvent[]; time: number }  (time = seconds of audio received so far)
-import { LiveTranscriber, type LiveEvent } from './liveTranscriber';
-import { NoteDictionary } from './nmf';
+import { LiveTranscriber, type LiveEvent } from '../../vendor/piano-listener/src/nmf/liveTranscriber';
+import { NoteDictionary } from '../../vendor/piano-listener/src/nmf/nmf';
 
 let live: LiveTranscriber | null = null;
 

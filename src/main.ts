@@ -22,17 +22,17 @@ import { loadInstruments, saveInstruments, newInstrumentId, cloneSound } from '.
 import { InstrumentPanel } from './ui/instrumentPanel';
 import { loadPianoSamples } from './audio/pianoSamples';
 import { AudioEngine } from './audio/engine';
-import { StreamResampler } from './audio/resample';
-import { Listener } from './audio/listener';
-import { NoteDictionary } from './audio/nmf';
-import { SAMPLE_RATE } from './audio/spectrum';
+import { StreamResampler } from '../vendor/piano-listener/src/resample';
+import { Listener } from '../vendor/piano-listener/src/nmf/listener';
+import { NoteDictionary } from '../vendor/piano-listener/src/nmf/nmf';
+import { SAMPLE_RATE } from '../vendor/piano-listener/src/nmf/spectrum';
 import { WaitDriver, CalibrationDriver, type DriverMove } from './audio/waitDriver';
 import { loadSettings, saveSettings, loadTemplates, saveTemplates, handsOf, type HandChoice, type RecordSource, type ListenerChoice } from './settings';
 import { disableZoom } from './ui/noZoom';
 import { EditorPanel } from './ui/editorPanel';
-import type { LiveEvent } from './audio/liveTranscriber';
+import type { LiveEvent } from '../vendor/piano-listener/src/nmf/liveTranscriber';
 import { NeuralListener, type NoteEvent } from './audio/neural/neuralListener';
-import type { NoteOnset } from './audio/noteDetector';
+import type { NoteOnset } from '../vendor/piano-listener/src/nmf/noteDetector';
 
 disableZoom();
 
@@ -434,7 +434,7 @@ function onChunk(chunk: Float32Array): void {
   $('level').style.width = `${Math.max(0, Math.min(100, ((db + 60) / 60) * 100))}%`;
 
   if (neural.active) { neural.push(chunk); return; }
-  const samples = resampler!.process(chunk);
+  const samples = resampler!.push(chunk);
   if (liveWorker) {
     liveSent += samples.length / SAMPLE_RATE;
     liveWorker.postMessage({ audio: samples });
