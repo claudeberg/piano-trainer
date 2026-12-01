@@ -64,7 +64,8 @@ export class AudioEngine {
 
   constructor(
     private sound: SoundDef,
-    private readonly onChunk: (samples: Float32Array) => void,
+    /** Microphone samples, and when the last of them was captured (performance.now() ms). */
+    private readonly onChunk: (samples: Float32Array, atMs: number) => void,
     /** The microphone stopped by itself (iOS ended it): the next listen starts it again. */
     private readonly onMicEnded: () => void = () => {},
   ) {

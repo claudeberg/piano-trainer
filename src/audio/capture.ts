@@ -1,7 +1,10 @@
 /**
  * Microphone capture as raw PCM via an AudioWorklet (the AnalyserNode only
  * gives snapshots, which would drop samples between animation frames).
- * The worklet batches BATCH samples (21 ms at 48 kHz) per message.
+ * The worklet batches BATCH samples (21 ms at 48 kHz) per message, with the
+ * audio-clock frame its last sample was captured at: chunks can reach the
+ * page late and in bursts when the page is busy (drawing, animating), so
+ * their time comes from the audio clock, not from when they arrive.
  */
 const BATCH = 1024;
 
@@ -12,7 +15,7 @@ class Capture extends AudioWorkletProcessor {
     const ch = inputs[0] && inputs[0][0];
     if (ch) for (let i = 0; i < ch.length; i++) {
       this.buf[this.n++] = ch[i];
-      if (this.n === ${BATCH}) { this.port.postMessage(this.buf, [this.buf.buffer]); this.buf = new Float32Array(${BATCH}); this.n = 0; }
+      if (this.n === ${BATCH}) { this.port.postMessage({ s: this.buf, f: currentFrame + i + 1 }, [this.buf.buffer]); this.buf = new Float32Array(${BATCH}); this.n = 0; }
     }
     return true;
   }
@@ -29,7 +32,8 @@ export class MicCapture {
 
   constructor(
     private readonly ctx: AudioContext,
-    private readonly onChunk: (samples: Float32Array) => void,
+    /** samples, and when the last of them was captured (performance.now() ms). */
+    private readonly onChunk: (samples: Float32Array, atMs: number) => void,
     /** iOS stopped the microphone (another app took it, an interruption): capture has stopped. */
     private readonly onEnded: () => void = () => {},
   ) {}
@@ -61,12 +65,23 @@ export class MicCapture {
     });
     this.source = this.ctx.createMediaStreamSource(this.stream);
     this.node = new AudioWorkletNode(this.ctx, 'capture', { numberOfInputs: 1, numberOfOutputs: 1 });
-    this.node.port.onmessage = (e: MessageEvent<Float32Array>) => this.onChunk(e.data);
+    this.node.port.onmessage = (e: MessageEvent<{ s: Float32Array; f: number }>) => this.onChunk(e.data.s, this.pageTime(e.data.f / this.ctx.sampleRate));
     // The worklet must be connected to run; route it to a silent gain so the
     // microphone is never played back.
     this.sink = this.ctx.createGain();
     this.sink.gain.value = 0;
     this.source.connect(this.node).connect(this.sink).connect(this.ctx.destination);
+  }
+
+  /**
+   * Page time (performance.now() ms) of an audio-clock time (s), through the context's output
+   * timestamp. Its output latency shifts every chunk equally, so spacing is exact. Falls back to
+   * now when the browser gives no timestamp.
+   */
+  private pageTime(ctxS: number): number {
+    const ts = this.ctx.getOutputTimestamp?.();
+    if (!ts?.performanceTime || ts.contextTime === undefined) return performance.now();
+    return ts.performanceTime + (ctxS - ts.contextTime) * 1000;
   }
 
   stop(): void {

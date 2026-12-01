@@ -1,5 +1,5 @@
 import { keyLayout, pianoEdges, PIANO_LOW, PIANO_HIGH, type KeyRect } from './layout';
-import { MOTION_MS, easeOut, reducedMotion } from './motion';
+import { MOTION_MS, easeOut } from './motion';
 import { isBlackKey } from '../music/notes';
 
 /** White keys on an 88-key piano. */
@@ -45,7 +45,7 @@ export class KeyMotion {
     const to = edges(low, high);
     const same = this.target?.[0] === low && this.target?.[1] === high;
     this.target = [low, high];
-    if (!this.built || !animate || reducedMotion()) {
+    if (!this.built || !animate) {
       this.stop();
       this.built = [low, high];
       this.view = to;

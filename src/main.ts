@@ -27,7 +27,8 @@ import { Conductor, type Timing } from './timing';
 import { SOUNDS, DEFAULT_SOUND, builtInSound, VELOCITY_REF, type SoundDef } from './audio/synth';
 import { Player } from './audio/player';
 import { KeyMotion } from './ui/keyMotion';
-import { setShown, morphSize, fadeIn, easeOut, reducedMotion, MOTION_MS } from './ui/motion';
+import { SongLibraryView, type LibraryEntry } from './ui/songLibrary';
+import { setShown, morphSize, fadeIn, easeOut, MOTION_MS } from './ui/motion';
 import { loadInstruments, saveInstruments, newInstrumentId, cloneSound } from './audio/instruments';
 import { InstrumentPanel } from './ui/instrumentPanel';
 import { loadPianoSamples } from './audio/pianoSamples';
@@ -75,7 +76,7 @@ const isOwnSound = (id: string) => instruments.some((x) => x.id === id);
 if (!soundOf(settings.sound)) settings.sound = DEFAULT_SOUND; // a deleted or damaged instrument
 
 // ---- audio: one context for the visit, see audio/engine.ts ----
-const engine = new AudioEngine(soundOf(settings.sound)!, (chunk) => onChunk(chunk), () => {
+const engine = new AudioEngine(soundOf(settings.sound)!, (chunk, atMs) => onChunk(chunk, atMs), () => {
   // iOS stopped the microphone (another app took it, an interruption): stop what used it, say so.
   if (mode !== 'idle') void setMode('idle');
   if (editor.recording) editor.stopRecording();
@@ -114,49 +115,25 @@ const findSong = (id: string): Song | undefined => {
 };
 const isFree = () => song.id === FREE_PLAY.id;
 
-/**
- * The song library: Free play, the songs, the complete pieces grouped by
- * difficulty (G. Henle's levels), then the user's own songs.
- */
-/**
- * The song library, as rows to choose from: Free play (practice only), the songs, the pieces by
- * level, then the user's own. The same list in practice (choose to practise) and in the editor
- * (choose to edit).
- */
-function songLibrary(current: string, withFreePlay: boolean, choose: (id: string) => void): HTMLElement[] {
-  const row = (id: string, name: string, detail: string | null) => {
-    const r = document.createElement('button');
-    r.type = 'button';
-    r.className = 'lib-row' + (id === current ? ' current' : '');
-    r.dataset.song = id;
-    r.setAttribute('aria-pressed', String(id === current));
-    const n = document.createElement('span');
-    n.className = 'lib-name';
-    n.append(Object.assign(document.createElement('span'), { textContent: name }));
-    if (detail) n.append(Object.assign(document.createElement('small'), { textContent: detail }));
-    r.append(n);
-    r.addEventListener('click', () => choose(id));
-    return r;
-  };
-  const heading = (text: string) => Object.assign(document.createElement('h3'), { textContent: text });
-  const out: HTMLElement[] = [];
-  if (withFreePlay) out.push(row(FREE_PLAY.id, FREE_PLAY.title, 'Play anything; what you play rises up the screen'));
-  out.push(heading('Songs'));
-  for (const s of SONGS) out.push(row(s.id, s.title, null));
-  const levels = [...new Set(LIBRARY.map((p) => p.level))].sort((a, b) => a - b);
-  for (const level of levels) {
-    out.push(heading(`Pieces · level ${level} of 9`));
-    for (const p of LIBRARY.filter((x) => x.level === level)) out.push(row(p.id, p.title, `${p.by} · ${p.work}`));
-  }
-  if (userSongs.length) {
-    out.push(heading('My songs'));
-    for (const u of userSongs) out.push(row(u.id, u.title, null));
-  }
-  return out;
+/** Every song for the library: the short songs, the pieces from scores, then the user's own. */
+function libraryEntries(): LibraryEntry[] {
+  const seconds = (x: Song) => (Math.max(0, ...x.events.map((e) => e.start + e.dur)) * 60) / x.bpm;
+  return [
+    ...SONGS.map((x): LibraryEntry => ({ id: x.id, title: x.title, group: 'songs', seconds: seconds(x) })),
+    ...LIBRARY.map((x): LibraryEntry => ({ id: x.id, title: x.title, group: 'pieces', by: x.by, work: x.work, level: x.level, seconds: seconds(x) })),
+    ...userSongs.map((u): LibraryEntry => { const x = toSong(u); return { id: x.id, title: x.title, group: 'mine', seconds: seconds(x) }; }),
+  ];
 }
+/** The library in practice's Song sheet (choose to practise) and in the editor's (choose to edit; no Free play). */
+const library = new SongLibraryView(libraryEntries, (id) => selectSong(id), FREE_PLAY);
+const editorLibrary = new SongLibraryView(libraryEntries, (id) => editFromLibrary(id), null);
+songList.append(library.el);
+$('edSongList').append(editorLibrary.el);
+// The editor's Song sheet opens its library where the song being edited is (once the editor's own handler, added later, has opened it).
+$('edSongBtn').addEventListener('click', () => queueMicrotask(() => { if (!$('edSheet').hidden) editorLibrary.reveal(draft?.base ?? ''); }));
 
 function fillSongList(): void {
-  songList.replaceChildren(...songLibrary(song.id, true, selectSong));
+  library.setCurrent(song.id);
   fillPlayList();
 }
 
@@ -347,6 +324,7 @@ function openSheet(s: HTMLElement | null): void {
   sheet = s;
   if (s === settingsSheet) timingPanel.show({ timing: settings.timing, marks: settings.timingMarks });
   if (s && s !== builder.el) s.hidden = false;
+  if (s === songSheet && songSheet.hidden === false && songBtn.getAttribute('aria-pressed') !== 'true') library.reveal(song.id); // opens where the song is
   songBtn.setAttribute('aria-pressed', String(s === songSheet));
   settingsBtn.setAttribute('aria-pressed', String(s === settingsSheet));
 }
@@ -397,7 +375,7 @@ let jump: { beats: number; t0: number } | null = null;
 const JUMP_MS = 2 * MOTION_MS;
 /** The notes were at `from` (beats) and the conductor has just jumped: scroll there. */
 function scrollFrom(from: number): void {
-  if (reducedMotion() || from === conductor.beat) return;
+  if (from === conductor.beat) return;
   jump = { beats: from - conductor.beat, t0: performance.now() };
   kick();
 }
@@ -438,7 +416,7 @@ function loadSong(s: Song): void {
   run = 'ready';
   const wasFree = isFree();
   song = s;
-  document.body.classList.toggle('free', isFree());
+  morphSize(songSheet, 'height', () => document.body.classList.toggle('free', isFree())); // the Song sheet gains or loses its Hands row
   if (!isFree()) rising.clear();
   const hands = handsOf(settings.hands);
   session = new PracticeSession(buildSteps(s.events, hands), { ignoreOctave: settings.ignoreOctave });
@@ -604,6 +582,13 @@ function onSongDone(): void {
   if (mode === 'calibrate') void setMode('idle');
 }
 
+/** What the app is doing, over the notes; '' hides it (the text stays while it fades out). */
+function showMode(text: string): void {
+  const el = $('mode');
+  if (text) el.textContent = text;
+  el.hidden = !text;
+}
+
 function render(): void {
   const step = session.current;
   const targets = new Map<number, Hand>();
@@ -621,7 +606,7 @@ function render(): void {
   $('mistakes').textContent = `Mistakes: ${session.mistakes}`;
   $('missed').hidden = conductor.stats.missed === 0;
   $('missed').textContent = `Missed: ${conductor.stats.missed}`;
-  $('mode').textContent = mode === 'listen' ? 'Listening' : mode === 'calibrate' ? 'Calibrating: play the shown notes' : '';
+  showMode(mode === 'listen' ? 'Listening' : mode === 'calibrate' ? 'Calibrating: play the shown notes' : '');
   // Calibration tunes the built-in listener's templates: nothing to tune for the neural one.
   $('calib').textContent = calibrated && !useNeural() ? 'Tuned to your piano' : '';
   $('resetCal').hidden = !calibrated || useNeural();
@@ -929,16 +914,16 @@ function learn(notes: readonly number[], t: number, others: readonly number[], r
   listener?.detector.learn(notes, t, others, rate);
 }
 
-function onChunk(chunk: Float32Array): void {
+function onChunk(chunk: Float32Array, atMs: number): void {
   let sum = 0;
   for (const x of chunk) sum += x * x;
   const db = 10 * Math.log10(sum / chunk.length + 1e-12); // dBFS
   $('level').style.width = `${Math.max(0, Math.min(100, ((db + 60) / 60) * 100))}%`;
 
-  if (neural.active) { neural.push(chunk); return; }
+  if (neural.active) { neural.push(chunk, atMs); return; }
   const samples = resampler!.push(chunk);
   if (liveWorker) {
-    liveClock.advance(samples.length / SAMPLE_RATE);
+    liveClock.advance(samples.length / SAMPLE_RATE, atMs);
     liveWorker.postMessage({ audio: samples });
   }
   if (!driver || !listener) return;
@@ -991,7 +976,7 @@ async function ensureNeural(): Promise<boolean> {
   const mb = (b: number) => Math.round(b / 1e6);
   try {
     await neural.load((loaded, total) => {
-      $('mode').textContent = `Loading neural listener ${mb(Math.min(loaded, total))} / ${mb(total)} MB`;
+      showMode(`Loading neural listener ${mb(Math.min(loaded, total))} / ${mb(total)} MB`);
     });
     showError(null);
     return true;
@@ -1241,9 +1226,8 @@ function discardChanges(): void {
   openEditor(draft.song);
 }
 
-function fillEditorSongList(): void {
-  $('edSongList').replaceChildren(...songLibrary(draft?.base ?? '', false, editFromLibrary));
-}
+/** The editor's library marks the saved song the draft belongs to (a copy not saved yet: none). */
+function fillEditorSongList(): void { editorLibrary.setCurrent(draft?.base ?? ''); }
 
 function showError(msg: string | null): void {
   if (msg !== null) $('error').textContent = msg; // kept while it shrinks away

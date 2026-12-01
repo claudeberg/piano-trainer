@@ -6,8 +6,8 @@
  * a note some time after it hears it (model run, worker messages), and that
  * delay differs per chunk. Timing a note from "now, when the result arrived"
  * adds that delay to the note's time, so notes come out unevenly spaced.
- * Assumes chunks are sent as soon as they are captured (a constant capture
- * buffer delay shifts every note equally and does not change spacing).
+ * Each chunk comes with when it was captured (the audio clock, see capture.ts), so
+ * chunks that reach the page late or in bursts keep their times.
  */
 export class StreamClock {
   /** Seconds of audio sent so far. */
@@ -21,7 +21,7 @@ export class StreamClock {
     this.atMs = nowMs;
   }
 
-  /** seconds of audio were sent just now. */
+  /** seconds more of audio, the last of it captured at nowMs (performance.now() ms; default: now). */
   advance(seconds: number, nowMs = performance.now()): void {
     this.sentS += seconds;
     this.atMs = nowMs;

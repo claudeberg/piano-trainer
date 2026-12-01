@@ -247,7 +247,7 @@ export class EditorPanel {
     this.host.showSong(song.notes.map((n) => n.midi), song.notes.filter((n) => n.start === t0).map((n) => n.midi));
     $<HTMLInputElement>('edTitle').value = song.title;
     this.refresh();
-    requestAnimationFrame(() => this.roll?.ensureVisible(this.editor?.cursor ?? 0));
+    requestAnimationFrame(() => this.roll?.ensureVisible(this.editor?.cursor ?? 0, false)); // placed, not scrolled: the song has just opened
   }
 
   private songSheet(open: boolean): void {

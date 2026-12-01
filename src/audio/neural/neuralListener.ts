@@ -84,9 +84,10 @@ export class NeuralListener {
 
   get active(): boolean { return this.running; }
 
-  push(samples: Float32Array): void {
+  /** atMs: when the last sample was captured (performance.now() ms). */
+  push(samples: Float32Array, atMs = performance.now()): void {
     if (!this.running) return;
-    this.clock.advance(samples.length / this.sampleRate);
+    this.clock.advance(samples.length / this.sampleRate, atMs);
     const copy = samples.slice(); // the caller may still use its buffer
     this.worker!.postMessage({ type: 'audio', samples: copy } satisfies NeuralIn, [copy.buffer]);
   }

@@ -196,7 +196,7 @@ body:not(.editing) .roll { display: none; }
   padding: 0 8px calc(8px + env(safe-area-inset-bottom));
 }
 /* Its height is set from the key width (Keyboard.fitLabels). */
-.keyboard { position: relative; height: 160px; touch-action: none; }
+.keyboard { position: relative; height: 160px; touch-action: none; overflow: hidden; } /* keys sliding to a new range (KeyMotion) are clipped at its edges */
 
 .key {
   position: absolute;
@@ -396,7 +396,7 @@ button.primary { background: var(--right); border-color: var(--right); }
 .readout-btn { display: inline-flex; align-items: center; min-height: 32px; padding: 0 10px; background: #14161ccc; border-color: transparent; color: var(--muted); font-size: 14px; gap: 12px; }
 .readout-btn #progress { color: var(--text); font-weight: 600; }
 .restart { min-height: 32px; font-size: 14px; }
-.readout .mode:empty { display: none; }
+.readout .mode[hidden] { display: none; }
 .readout .mode { background: #14161ccc; border-radius: 8px; padding: 3px 8px; font-size: 14px; }
 
 /* Sheets slide up over the notes; the keyboard below stays where it is and playable. */
@@ -422,6 +422,20 @@ button.primary { background: var(--right); border-color: var(--right); }
 /* The current song: outlined in blue, its title readable (not the solid fill of a pressed button). */
 .lib-row[aria-pressed='true'] { background: #2f3a52; border: 1px solid var(--right); border-radius: 10px; }
 .lib-row.current .lib-name > span { color: var(--text); font-weight: 600; }
+/* Library pages: a back button and the page's title, search on the start page, rows that open pages. */
+.library { position: relative; overflow: hidden; }
+/* A page leaving (see SongLibraryView.swap): over the new one until it has slid away. */
+.lib-page.leaving { position: absolute; top: 0; left: 0; right: 0; pointer-events: none; }
+.lib-page { position: relative; background: var(--panel); }
+.lib-head { display: flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 8px; }
+.lib-head h3 { margin: 0; text-transform: none; letter-spacing: 0; font-size: 16px; color: var(--text); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lib-back { flex: none; min-height: 36px; padding: 0 10px; background: none; border-color: transparent; color: var(--right); max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lib-search { width: 100%; height: 40px; margin: 4px 0 6px; font: inherit; color: var(--text); background: #2a2f3b; border: 1px solid #3a4050; border-radius: 10px; padding: 0 12px; -webkit-user-select: text; user-select: text; }
+.lib-name { flex: 1; }
+.lib-chev { flex: none; color: var(--muted); font-size: 22px; padding: 0 6px; }
+/* A page with the current song in it: a dot before its name. */
+.lib-row.has-current .lib-name > span::before { content: '●'; color: var(--right); font-size: 10px; vertical-align: middle; margin-right: 6px; }
+.lib-note { color: var(--muted); font-size: 13px; margin: 10px 4px; }
 .sheet-cols { display: grid; grid-template-columns: 1fr; gap: 0 32px; }
 /* On/off switches. */
 input.switch { appearance: none; -webkit-appearance: none; width: 51px; height: 31px; border-radius: 16px; background: #3a4050; position: relative; margin: 0; flex: none; transition: background 150ms; }
@@ -476,9 +490,10 @@ input.switch:checked::after { left: 22px; }
 }
 button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--right); outline-offset: 2px; }
 
-/* Editor: Playback and Record keep their width when their label changes (Stop). */
+/* Playback and Record buttons keep their width when their label changes (Stop). */
 @media (min-width: 760px) {
   #edPlay { min-width: 132px; }
+  #playSong { min-width: 104px; } /* Play and Stop: the same width, so the button does not change size */
   #edRec { min-width: 112px; }
 }
 .top .playbtn .ic, .top .rec .ic { display: inline-block; min-width: 1em; text-align: center; }
@@ -512,9 +527,8 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 /* ---- motion: everything that appears, disappears or moves is animated ----
    Same duration and easing as src/ui/motion.ts (MOTION_MS, EASE), which animates
    what takes room in the page (pedals, key strip, range picker, error line,
-   toolbars, the keys themselves). Reduce Motion makes it all instant. */
+   toolbars, the keys themselves). Standing rule: always animated, also with Reduce Motion. */
 :root { --motion: 220ms; --ease: cubic-bezier(0.2, 0.8, 0.2, 1); }
-@media (prefers-reduced-motion: reduce) { :root { --motion: 0ms; } }
 
 /* Views and controls swapped in (practice/editor, free play/song, toolbar groups,
    builder rows) fade in. They leave at once: fading out they would still take
@@ -533,7 +547,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
   #settingsSheet, #edSheet { --enter: translateX(32px); }
   #songSheet { --enter: translateY(-8px) scale(0.98); transform-origin: top left; }
 }
-.sheet[hidden], .popmenu[hidden], .done[hidden], .restart[hidden], #missed[hidden], .meter[hidden], .runbar[hidden], .pausebtn[hidden] {
+.sheet[hidden], .popmenu[hidden], .done[hidden], .restart[hidden], .readout .mode[hidden], #missed[hidden], .meter[hidden], .runbar[hidden], .pausebtn[hidden] {
   /* Closed: fading out, it no longer takes taps (a tap right after closing reaches what is under it). */
   opacity: 0; transform: var(--enter, none); pointer-events: none;
 }
