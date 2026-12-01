@@ -108,11 +108,19 @@ export class KeyStrip {
     if (whites.join() !== this.whites.join()) {
       this.whites = whites;
       this.keysEl.replaceChildren(...miniPiano(low, high));
+      this.setLit(this.lit);
     }
     this.w = w;
     this.win.style.left = `${(w.start / whites.length) * 100}%`;
     this.win.style.width = `${(w.count / whites.length) * 100}%`;
   }
+
+  /** Keys lit as pressed on the keyboard (see Keyboard.onLit), shown on the strip too. */
+  setLit(midis: ReadonlySet<number>): void {
+    this.lit = midis;
+    for (const k of this.keysEl.children as HTMLCollectionOf<HTMLElement>) k.classList.toggle('lit', midis.has(Number(k.dataset.midi)));
+  }
+  private lit: ReadonlySet<number> = new Set();
 
   private move(start: number): void {
     const w = clampWindow(this.whites, { start, count: this.w.count });

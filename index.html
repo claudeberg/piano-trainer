@@ -82,6 +82,7 @@
             <span id="progress"></span><span id="mistakes"></span><span id="missed" hidden></span>
           </button>
           <button id="restart" type="button" class="restart" hidden>↺ Restart</button>
+          <button id="pauseBtn" type="button" class="pausebtn" hidden aria-label="Pause" title="Pause (Space)">⏸<span class="lbl"> Pause</span></button>
         </div>
         <span id="mode" class="mode"></span>
       </div>
@@ -98,6 +99,9 @@
         <div class="sheet-actions">
           <button id="openEditor" type="button" title="Open the song editor on this song (built-in songs open as a copy); new songs, opening and deleting songs are there">✎ Open editor</button>
         </div>
+        <!-- Your last plays of this song (newest first), each to play back. -->
+        <h3 id="playsHead" class="song-only" hidden>Your last plays</h3>
+        <div id="playList" class="play-list song-only"></div>
         <!-- Song library: every song with its levels, then the user's own (filled by main.ts). -->
         <div id="songList" class="song-list" aria-label="Song library"></div>
       </section>
@@ -164,9 +168,25 @@
         <div id="edSongList" class="song-list" aria-label="Open a song"></div>
       </section>
 
+      <!-- Practice runs only when started: Start (ready), Resume / Stop (paused), over the notes so they stay in view. -->
+      <div id="runBar" class="runbar practice song-only" hidden>
+        <button id="startBtn" type="button" class="primary big" title="Start practising from the notes at the keys (Space)">▶ Start</button>
+        <button id="resumeBtn" type="button" class="primary big" title="Go on (Space)">▶ Resume</button>
+        <button id="stopBtn" type="button" class="big" title="End this play (it is kept)">■ Stop</button>
+      </div>
+      <!-- Playing back a play: your notes, the song's notes moving as they did. -->
+      <div id="replayBar" class="runbar practice song-only" hidden>
+        <span id="replayText" class="replay-text"></span>
+        <button id="replayPause" type="button" class="big" aria-label="Pause playback">⏸</button>
+        <button id="replayClose" type="button" class="big">✕ Close</button>
+      </div>
+
       <div id="done" class="done practice song-only" hidden>
         <p id="doneText"></p>
-        <button id="again" type="button">Play again</button>
+        <div class="sheet-actions">
+          <button id="playBack" type="button" class="primary">▶ Play back</button>
+          <button id="again" type="button">Practise again</button>
+        </div>
       </div>
     </main>
 

@@ -311,6 +311,8 @@ button.primary { background: var(--right); border-color: var(--right); }
   background: #f4f4f0; border: 1px solid #222; border-radius: 0 0 2px 2px;
 }
 .mini-key.black { height: 60%; background: #111; border-color: #000; z-index: 1; }
+/* A key lit as pressed on the keyboard (held, heard or played back): the press colour at half strength over the key. */
+.mini-key.lit::before { content: ''; position: absolute; inset: 0; background: var(--press); opacity: 0.5; }
 /* Octave names under each C. */
 .mini-key[data-label]::after {
   content: attr(data-label);
@@ -506,3 +508,60 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 /* Recording the piano: a small microphone on the Record buttons, so a tap's source is visible. */
 .top .rec { position: relative; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 .top .rec[data-src='mic']::after { content: '🎤'; position: absolute; right: 3px; bottom: 3px; font-size: 11px; line-height: 1; }
+
+/* ---- motion: everything that appears, disappears or moves is animated ----
+   Same duration and easing as src/ui/motion.ts (MOTION_MS, EASE), which animates
+   what takes room in the page (pedals, key strip, range picker, error line,
+   toolbars, the keys themselves). Reduce Motion makes it all instant. */
+:root { --motion: 220ms; --ease: cubic-bezier(0.2, 0.8, 0.2, 1); }
+@media (prefers-reduced-motion: reduce) { :root { --motion: 0ms; } }
+
+/* Views and controls swapped in (practice/editor, free play/song, toolbar groups,
+   builder rows) fade in. They leave at once: fading out they would still take
+   room beside what replaces them. */
+.practice, .editor, .song-only, .falling, .rising, .roll, .edgroup > *, .ib-grid > *, .ib-harm {
+  transition: opacity var(--motion) var(--ease);
+}
+
+/* Overlays take no room: they fade and slide in and out (display flips once hidden). */
+.sheet, .popmenu, .done, .restart, .readout .mode, #missed, .meter, .runbar, .pausebtn {
+  transition: opacity var(--motion) var(--ease), transform var(--motion) var(--ease), display var(--motion) allow-discrete;
+}
+.sheet { --enter: translateY(32px); }
+.popmenu { --enter: scale(0.96); transform-origin: top center; }
+@media (min-width: 760px) {
+  #settingsSheet, #edSheet { --enter: translateX(32px); }
+  #songSheet { --enter: translateY(-8px) scale(0.98); transform-origin: top left; }
+}
+.sheet[hidden], .popmenu[hidden], .done[hidden], .restart[hidden], #missed[hidden], .meter[hidden], .runbar[hidden], .pausebtn[hidden] {
+  /* Closed: fading out, it no longer takes taps (a tap right after closing reaches what is under it). */
+  opacity: 0; transform: var(--enter, none); pointer-events: none;
+}
+
+/* Things that move: the strip's window, the range picker's selection, the microphone level. */
+.ks-win { transition: left var(--motion) var(--ease), width var(--motion) var(--ease); }
+.rp-sel, .rp-handle { transition: left var(--motion) var(--ease), width var(--motion) var(--ease); }
+.level { transition: width 80ms linear; } /* between microphone chunks (~20-40 ms apart; assumed) */
+
+@starting-style {
+  .practice, .editor, .song-only, .falling, .rising, .roll, .edgroup > *, .ib-grid > *, .ib-harm { opacity: 0; }
+  .sheet, .popmenu, .done, .restart, .readout .mode, #missed, .meter, .runbar, .pausebtn { opacity: 0; transform: var(--enter, none); }
+}
+
+/* Practice runs: Start / Resume / Stop and the playback bar float over the notes (they stay in view). */
+.runbar {
+  position: absolute; left: 50%; bottom: 16px; translate: -50% 0; z-index: 6;
+  display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 16px;
+  background: #14161ce6; box-shadow: 0 8px 24px #0008; --enter: translateY(12px);
+}
+.runbar[hidden] { display: none; }
+button.big { min-height: 52px; padding: 0 22px; font-size: 19px; }
+.replay-text { padding: 0 6px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pausebtn { min-height: 32px; font-size: 14px; }
+.pausebtn .lbl { display: none; }
+@media (min-width: 760px) { .pausebtn .lbl { display: inline; } }
+/* Your last plays in the Song sheet. */
+.play-list { display: flex; flex-direction: column; }
+.play-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 48px; border-bottom: 1px solid #2a2f3b; }
+.play-row span { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+.done .sheet-actions { justify-content: center; }

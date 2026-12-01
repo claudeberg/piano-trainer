@@ -20,7 +20,16 @@ on the notes, top left: tap them for **↺ Restart**.
 The keyboard's height follows its key width (3.5 white keys, 120–200 px), and
 keys are never narrower than a finger (36 px): when the keys chosen do not fit,
 a strip above the keyboard shows them all with the part shown outlined. Drag or
-tap it to move along; in a song it follows the notes to play.
+tap it to move along; in a song it follows the notes to play. Keys pressed or
+sounding (held, heard from the piano, played back) are lit on the strip too, at
+half strength, also when they are outside the part shown.
+
+Nothing jumps: the keys slide and zoom to a new range (the notes above them
+and the editor's roll with them), panels and sheets slide and fade in and out,
+bars that appear or disappear grow and shrink, and Restart scrolls the notes
+back to the start. With the system's Reduce Motion setting it is all instant
+(`src/ui/motion.ts`, `src/ui/keyMotion.ts`, and the motion section of
+`src/style.css`).
 
 - **Free play** (first in the song list, and the default): no song, just
   play. Each note rises up from its key while held and floats away, its

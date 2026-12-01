@@ -10,6 +10,7 @@ export function miniPiano(low: number, high: number): HTMLElement[] {
   return keyLayout(low, high).map((k) => {
     const d = document.createElement('div');
     d.className = k.black ? 'mini-key black' : 'mini-key';
+    d.dataset.midi = String(k.midi);
     d.style.left = `${k.x * 100}%`;
     d.style.width = `${k.w * 100}%`;
     if (k.midi % 12 === 0) d.dataset.label = midiToName(k.midi);

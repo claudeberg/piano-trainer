@@ -11,6 +11,7 @@ import { StreamClock } from './audio/streamClock';
 import { RecordSourceMenu } from './ui/recordMenu';
 import { loadView, saveView, type ViewState, type OpenSheet } from './viewState';
 import { loadDraft, saveDraft, isDirty, type Draft } from './music/draft';
+import { keepPlay, playsOf, beatAt, playedNotes, playSummary, BEAT_SAMPLE_S, type Play, type PlayEvent } from './attempts';
 import { micDeniedHelpHere } from './ui/micHelp';
 import { Keyboard } from './ui/keyboard';
 import { FallingNotes } from './ui/fallingNotes';
@@ -22,9 +23,11 @@ import { rangeFor, PIANO_LOW, PIANO_HIGH } from './ui/layout';
 import { RangePicker } from './ui/rangePicker';
 import { KeyStrip, MIN_WHITE_PX, whitesOf, windowRange, clampWindow, follow, type KeyWindow } from './ui/keyWindow';
 import { TimingPanel } from './ui/timingPanel';
-import { Conductor } from './timing';
+import { Conductor, type Timing } from './timing';
 import { SOUNDS, DEFAULT_SOUND, builtInSound, VELOCITY_REF, type SoundDef } from './audio/synth';
 import { Player } from './audio/player';
+import { KeyMotion } from './ui/keyMotion';
+import { setShown, morphSize, fadeIn, easeOut, reducedMotion, MOTION_MS } from './ui/motion';
 import { loadInstruments, saveInstruments, newInstrumentId, cloneSound } from './audio/instruments';
 import { InstrumentPanel } from './ui/instrumentPanel';
 import { loadPianoSamples } from './audio/pianoSamples';
@@ -154,6 +157,7 @@ function songLibrary(current: string, withFreePlay: boolean, choose: (id: string
 
 function fillSongList(): void {
   songList.replaceChildren(...songLibrary(song.id, true, selectSong));
+  fillPlayList();
 }
 
 function persistSongs(): void {
@@ -191,9 +195,11 @@ const SCRUB_SLOP_PX = 8;
 let scrub: { id: number; y0: number; beat0: number; active: boolean } | null = null;
 bindPointers(falling.el, {
   down: (e) => {
-    if (scrub) return; // one finger
+    if (scrub || replay) return; // one finger; a playback moves the notes itself
     e.preventDefault();
     stopPlayback(); // the finger takes the notes over
+    if (run === 'running') pauseRun(); // dragging the notes in a run pauses it
+    else if (run === 'over') toReady();
     scrub = { id: e.pointerId, y0: e.clientY, beat0: conductor.beat, active: false };
   },
   move: (e) => {
@@ -229,8 +235,10 @@ let wheelTimer = 0;
 falling.el.addEventListener('wheel', (e) => {
   if (e.ctrlKey) return; // pinch: handled (blocked) by disableZoom
   e.preventDefault();
-  if (scrub) return; // a finger is already dragging
+  if (scrub || replay) return; // a finger is already dragging; a playback moves the notes itself
   stopPlayback();
+  if (run === 'running') pauseRun();
+  else if (run === 'over') toReady();
   if (!wheelTimer) { conductor.scrubStart(); kick(); }
   clearTimeout(wheelTimer);
   const dy = e.deltaMode === 1 ? e.deltaY * WHEEL_LINE_PX : e.deltaY;
@@ -257,6 +265,12 @@ function countHeldEarly(): void {
     const result = session.play(m);
     if (result === 'ignored') continue; // still too early
     heldEarly.delete(m);
+    // The press was recorded when the key went down; it counts now.
+    const evs = current?.play.events ?? [];
+    for (let i = evs.length - 1; i >= 0; i--) {
+      const e = evs[i];
+      if (e.type === 'on' && e.midi === m && e.source === 'keys') { Object.assign(e, verdict(result, session.lastTiming)); break; }
+    }
     applyMoves([{ midi: m, t: 0, result, timing: session.lastTiming }]);
   }
 }
@@ -278,15 +292,16 @@ const keyboard = new Keyboard(
     audio().synth.noteOn(midi);
     if (editor.active) editor.keyDown(midi);
     else if (isFree()) rising.noteOn(midi, 'keys');
-    else {
-      stopPlayback(); // playing a key takes over from the playback, at the notes now at the keys
+    else if (run === 'running') {
       const result = session.play(midi);
       if (result === 'ignored') heldEarly.add(midi);
+      note({ type: 'on', midi, source: 'keys', ...verdict(result, session.lastTiming) });
       applyMoves([{ midi, t: 0, result, timing: session.lastTiming }]);
-    }
+    } else if (replay === null) stopPlayback(); // not practising: the key only sounds (and takes over from the playback)
   },
   (midi) => {
     heldEarly.delete(midi);
+    if (run === 'running' && !editor.active) note({ type: 'off', midi });
     // The window waited for the keys to be let go; this runs while the finger is still being released.
     queueMicrotask(followNotes);
     editor.keyUp(midi); // recordings keep the key's length, not the pedal's
@@ -308,7 +323,7 @@ const pedalPanel = new PedalPanel({
 }, settings.pedalMode);
 $('play').prepend(pedalPanel.el);
 function showPedalPanel(): void {
-  pedalPanel.el.hidden = !settings.pedalPanel;
+  setShown(pedalPanel.el, settings.pedalPanel, 'width');
   pedalSwitch.checked = settings.pedalPanel;
 }
 pedalSwitch.addEventListener('change', () => {
@@ -373,28 +388,54 @@ timingPanel.el.classList.add('embedded'); // part of the settings sheet (no Done
 let raf = 0;
 let lastFrame = 0;
 let shownStep = -1;
+/**
+ * A jump of the song position (restart, playback from the start) is drawn as
+ * a quick scroll there: how far the notes still have to go, and since when.
+ */
+let jump: { beats: number; t0: number } | null = null;
+/** Duration of that scroll (ms): longer than a UI move, it can cross a whole song. */
+const JUMP_MS = 2 * MOTION_MS;
+/** The notes were at `from` (beats) and the conductor has just jumped: scroll there. */
+function scrollFrom(from: number): void {
+  if (reducedMotion() || from === conductor.beat) return;
+  jump = { beats: from - conductor.beat, t0: performance.now() };
+  kick();
+}
+/** Beats the drawn notes are still away from the song position (0 when not scrolling). */
+function jumpOffset(now: number): number {
+  if (!jump) return 0;
+  const t = (now - jump.t0) / JUMP_MS;
+  if (t >= 1) { jump = null; return 0; }
+  return jump.beats * (1 - easeOut(t));
+}
 function kick(): void {
   if (!raf) { lastFrame = performance.now(); raf = requestAnimationFrame(frame); }
 }
 function frame(now: number): void {
   const dt = Math.min(0.1, (now - lastFrame) / 1000); // a stalled tab must not skip notes
   lastFrame = now;
-  conductor.tick(dt);
+  if (run === 'running' || mode === 'calibrate') conductor.tick(dt);
+  if (run === 'running') sampleBeat();
   if (heldEarly.size) countHeldEarly();
   if (session.position !== shownStep) render(); // a step was missed by timing
   else if (conductor.over && $('done').hidden) render(); // the last note has run its length
-  falling.draw(conductor.beat);
-  raf = conductor.moving ? requestAnimationFrame(frame) : 0;
+  const j = jumpOffset(now);
+  falling.draw(conductor.beat + j);
+  raf = ((run === 'running' || mode === 'calibrate') && conductor.moving) || scrub || wheelTimer || j ? requestAnimationFrame(frame) : 0;
 }
 
 /** Notes the timing rules gave up on: show them as wrong. */
 function onMissed(midis: number[]): void {
+  note({ type: 'missed', midis: [...midis] });
   for (const m of midis) keyboard.flash(m, 'wrong');
   if (session.finished) onSongDone();
 }
 
 function loadSong(s: Song): void {
   stopPlayback();
+  closeReplay();
+  if (run === 'running' || run === 'paused') finishRun(false); // a play of the song before: kept as stopped
+  run = 'ready';
   const wasFree = isFree();
   song = s;
   document.body.classList.toggle('free', isFree());
@@ -405,6 +446,8 @@ function loadSong(s: Song): void {
   conductor.lenient = mode === 'calibrate';
   session.timing = conductor;
   falling.setSong(s.events.filter((e) => hands.has(e.hand)), s.barStarts, s.beatsPerBar);
+  jump = null; // another song: its notes fade in, they do not scroll from the last one's
+  fadeIn(falling.el);
   makeDriver();
   applyRange();
   // Listening follows the song in free play and judges it otherwise: switch over.
@@ -429,8 +472,18 @@ let editorFirst: readonly number[] = [];
 /** The part of it shown when it does not fit at MIN_WHITE_PX per white key; null: all of it. */
 let keyWin: KeyWindow | null = null;
 let shownRange = '';
-const strip = new KeyStrip((w) => { keyWin = w; showKeys(); });
+/** The window was moved by the player (strip, dragging the roll): a new size keeps it there. Otherwise it is placed by the rule again. */
+let keyWinMoved = false;
+const strip = new KeyStrip((w) => { keyWin = w; keyWinMoved = true; showKeys(); });
+/** The keys, the notes above them and the editor's roll slide to the keys shown. */
+const keyMotion = new KeyMotion((keys, whites) => {
+  keyboard.setLayout(keys, whites);
+  falling.setLayout(keys);
+  rising.setLayout(keys);
+  if (editor.active) editor.keysLaidOut(keys);
+});
 $('kbd').before(strip.el);
+keyboard.onLit = (midis) => strip.setLit(midis);
 
 /** Notes the player is to play now (the window keeps them on screen). */
 function notesDue(): number[] {
@@ -454,7 +507,8 @@ function fitWindow(): void {
   if (!avail || (!editorSpan && whites.length <= fit)) { keyWin = null; return; }
   // First fit: around middle C (or the range's middle); then the notes due (editor: the song's first notes) pull it along.
   const centre = whites.indexOf(60) >= 0 ? whites.indexOf(60) : whites.length / 2;
-  const w = keyWin ? { start: keyWin.start, count } : { start: centre - count / 2, count };
+  // Until the player moves it, the window is placed by this rule at every size (the width settles after load).
+  const w = keyWin && keyWinMoved ? { start: keyWin.start, count } : { start: centre - count / 2, count };
   keyWin = follow(whites, clampWindow(whites, w), editorSpan ? editorFirst : notesDue());
 }
 
@@ -462,13 +516,11 @@ function fitWindow(): void {
 function showKeys(): void {
   const whites = whitesOf(...fullRange);
   const [lo, hi] = keyWin ? windowRange(whites, keyWin) : fullRange;
-  strip.el.hidden = !keyWin;
+  setShown(strip.el, !!keyWin);
   if (keyWin) strip.set(...fullRange, keyWin);
   if (shownRange === `${lo}-${hi}`) return;
   shownRange = `${lo}-${hi}`;
-  keyboard.setRange(lo, hi);
-  falling.setRange(lo, hi);
-  rising.setRange(lo, hi);
+  keyMotion.show(lo, hi);
   if (editor.active) editor.keysShown(lo, hi);
 }
 
@@ -478,6 +530,7 @@ function showEditorKeys(notes: readonly number[], first: readonly number[]): voi
   editorFirst = first;
   fullRange = [PIANO_LOW, PIANO_HIGH];
   keyWin = null;
+  keyWinMoved = false;
   shownRange = '';
   keyboard.setTargets(new Map());
   fitWindow();
@@ -491,6 +544,7 @@ function moveEditorKeys(to: (whites: number[], w: KeyWindow) => KeyWindow): numb
   const moved = w.start - keyWin.start;
   if (!moved) return 0;
   keyWin = w;
+  keyWinMoved = true;
   showKeys();
   return moved;
 }
@@ -512,6 +566,7 @@ function applyRange(): void {
   editorSpan = null;
   fullRange = [lo, hi];
   keyWin = null;
+  keyWinMoved = false;
   shownRange = '';
   fitWindow();
   showKeys();
@@ -523,7 +578,7 @@ function makeDriver(): void {
   // Nothing is judged while the song plays back: the microphone hears the speaker.
   if (player?.playing) { driver = null; return; }
   // The neural listener does not use the templates, so it neither adapts them nor needs the NMF rules.
-  if (mode === 'listen') driver = useNeural() ? new WaitDriver(session, undefined, true) : new WaitDriver(session, learn);
+  if (mode === 'listen') driver = run !== 'running' ? null : useNeural() ? new WaitDriver(session, undefined, true) : new WaitDriver(session, learn);
   else if (isFree()) driver = null; // nothing to judge: free play listens through startListening
   else if (mode === 'calibrate') driver = new CalibrationDriver(session, learn);
   else driver = null;
@@ -572,8 +627,13 @@ function render(): void {
   $('resetCal').hidden = !calibrated || useNeural();
   calBtn.hidden = useNeural();
   handBtns.forEach((b) => b.setAttribute('aria-checked', String(b.dataset.hands === settings.hands)));
-  $('songTitle').textContent = song.title;
-  $('songHands').textContent = ` · ${{ L: 'Left', R: 'Right', LR: 'Both' }[settings.hands]}`;
+  const hands = ` · ${{ L: 'Left', R: 'Right', LR: 'Both' }[settings.hands]}`;
+  if ($('songTitle').textContent !== song.title || $('songHands').textContent !== hands) {
+    morphSize(songBtn, 'width', () => { // the buttons beside it slide along
+      $('songTitle').textContent = song.title;
+      $('songHands').textContent = hands;
+    });
+  }
   listenBtn.setAttribute('aria-pressed', String(mode === 'listen'));
   const on = player?.playing ?? false;
   playBtn.querySelector('.ic')!.textContent = on ? '■' : '▶';
@@ -583,15 +643,253 @@ function render(): void {
   calBtn.setAttribute('aria-pressed', String(mode === 'calibrate'));
   $('meter').hidden = !engine.micRunning;
 
-  // Done once the last note has run its length, not when its key is pressed.
-  $('done').hidden = !conductor.over || session.steps.length === 0;
-  if (conductor.over) {
+  // A run ends once the last note has run its length, not when its key is pressed.
+  if (run === 'running' && conductor.over) finishRun(true);
+  showRun();
+  if (run === 'over') {
     const m = session.mistakes, st = conductor.stats;
     let text = m === 0 && st.missed === 0 ? 'Done, no mistakes!'
       : `Done, ${m} mistake${m === 1 ? '' : 's'}${st.missed ? `, ${st.missed} missed` : ''}.`;
     if (settings.timingMarks) text += ` On time ${st.ontime} · early ${st.early} · late ${st.late}`;
     $('doneText').textContent = text;
   }
+}
+
+// ---- practice runs: ready -> running (judged, everything recorded) <-> paused -> over ----
+// Nothing is judged and the song does not move until Start; a run is kept as a play (attempts.ts).
+type Run = 'ready' | 'running' | 'paused' | 'over';
+let run: Run = 'ready';
+/** The play being recorded, its start (performance.now() ms), time paused so far (ms), and since when. */
+let current: { play: Play; t0: number; pausedMs: number; pausedAt: number; lastSample: number } | null = null;
+/** The last play finished (for Play back). */
+let lastPlay: Play | null = null;
+
+/** Play time now (s since Start, pauses left out). */
+function playTime(): number {
+  if (!current) return 0;
+  const now = current.pausedAt || performance.now();
+  return (now - current.t0 - current.pausedMs) / 1000;
+}
+/** Record something in the running play. */
+type NewEvent = PlayEvent extends infer E ? (E extends PlayEvent ? Omit<E, 't'> : never) : never;
+function note(e: NewEvent): void {
+  if (run !== 'running' || !current) return;
+  current.play.events.push({ ...e, t: +playTime().toFixed(3) } as PlayEvent);
+  sampleBeat(true);
+}
+/** What a judged press counted as (for the record). */
+function verdict(result: string, timing: Timing | null): { result?: 'right' | 'wrong'; timing?: Timing } {
+  if (result === 'wrong') return { result: 'wrong' };
+  if (result === 'partial' || result === 'step' || result === 'done') return { result: 'right', ...(timing ? { timing } : {}) };
+  return {};
+}
+/** Song position for playback: every BEAT_SAMPLE_S of play time, and at each event. */
+function sampleBeat(force = false): void {
+  if (!current) return;
+  const t = playTime();
+  if (!force && t - current.lastSample < BEAT_SAMPLE_S) return;
+  current.lastSample = t;
+  current.play.beats.push([+t.toFixed(3), +conductor.beat.toFixed(3)]);
+}
+const calDriver = () => (mode === 'calibrate' ? driver : null);
+
+function startRun(): void {
+  if (isFree() || !session.steps.length || editor.active || run === 'running' || run === 'paused') return;
+  stopPlayback();
+  closeReplay();
+  if (run === 'over' || session.finished) toReady();
+  heldEarly.clear();
+  current = {
+    play: {
+      id: `p${Date.now().toString(36)}`, songId: song.id, at: new Date().toISOString(), hands: settings.hands,
+      speed: settings.timing.speed, duration: 0, finished: false, steps: session.steps.length, reached: 0,
+      mistakes: 0, missed: 0, timing: { early: 0, ontime: 0, late: 0 }, events: [], beats: [],
+    },
+    t0: performance.now(), pausedMs: 0, pausedAt: 0, lastSample: -Infinity,
+  };
+  run = 'running';
+  sampleBeat(true);
+  conductor.scrubStart(); // rolls in at tempo from where the notes stand
+  conductor.scrubEnd();
+  makeDriver();
+  render();
+}
+
+function pauseRun(): void {
+  if (run !== 'running' || !current) return;
+  sampleBeat(true);
+  current.pausedAt = performance.now();
+  run = 'paused';
+  heldEarly.clear();
+  makeDriver();
+  render();
+}
+
+function resumeRun(): void {
+  if (run !== 'paused' || !current) return;
+  current.pausedMs += performance.now() - current.pausedAt;
+  current.pausedAt = 0;
+  run = 'running';
+  // Timed waits start afresh: the pause does not count against the note at the keys.
+  conductor.scrubStart();
+  conductor.scrubEnd();
+  makeDriver();
+  render();
+}
+
+/** End the run (finished: played to the end; else stopped) and keep it as a play. */
+function finishRun(finished: boolean): void {
+  if (!current) { run = 'over'; return; }
+  if (run === 'running') sampleBeat(true);
+  const p = current.play;
+  p.duration = +playTime().toFixed(3);
+  p.finished = finished;
+  p.reached = Math.min(session.position, session.steps.length);
+  p.mistakes = session.mistakes;
+  p.missed = conductor.stats.missed;
+  p.timing = { early: conductor.stats.early, ontime: conductor.stats.ontime, late: conductor.stats.late };
+  current = null;
+  run = 'over';
+  makeDriver();
+  // A play with nothing played is not kept.
+  if (!p.events.some((e) => e.type === 'on')) { lastPlay = null; return; }
+  lastPlay = p;
+  if (!keepPlay(p)) showError('Could not keep this play on this device (storage full, or private browsing).');
+  fillPlayList();
+}
+
+/** Back to the start of the song, ready to Start. */
+function toReady(): void {
+  const from = conductor.beat;
+  session.restart();
+  conductor.restart();
+  scrollFrom(from);
+  run = 'ready';
+  makeDriver();
+  render();
+}
+
+/** Start / Pause / Resume / Stop and the result, for the run's state. */
+function showRun(): void {
+  const practising = !isFree() && session.steps.length > 0 && !editor.active;
+  const replaying = replay !== null;
+  $('runBar').hidden = !practising || replaying || (run !== 'ready' && run !== 'paused');
+  $('startBtn').hidden = run !== 'ready';
+  $('resumeBtn').hidden = $('stopBtn').hidden = run !== 'paused';
+  $('pauseBtn').hidden = run !== 'running';
+  $('done').hidden = run !== 'over' || !practising || replaying;
+  $<HTMLButtonElement>('playBack').hidden = lastPlay === null;
+  $('replayBar').hidden = !replaying;
+}
+
+// The buttons let go of the focus: Space must not click a button that has just faded out.
+const runButton = (id: string, f: () => void) => $(id).addEventListener('click', () => { $(id).blur(); f(); });
+runButton('startBtn', startRun);
+runButton('pauseBtn', pauseRun);
+runButton('resumeBtn', resumeRun);
+runButton('stopBtn', () => { finishRun(false); render(); });
+// Space: Start / Pause / Resume (practice; the editor has its own Space).
+document.addEventListener('keydown', (e) => {
+  if (e.key !== ' ' || editor.active || isFree() || e.repeat) return;
+  if ((e.target as HTMLElement).matches?.('input, select, textarea, button')) return;
+  e.preventDefault();
+  if (replay) toggleReplay();
+  else if (run === 'ready') startRun();
+  else if (run === 'running') pauseRun();
+  else if (run === 'paused') resumeRun();
+});
+
+// ---- playing back a play: your notes sound, the song's notes move as they did ----
+let replay: { play: Play; player: Player; t: number; shown: number; paused: boolean } | null = null;
+
+function playBack(p: Play): void {
+  if (run === 'running') pauseRun();
+  if (run === 'paused') { finishRun(false); }
+  stopPlayback();
+  closeReplay();
+  openSheet(null);
+  replay = { play: p, player: new Player(audio().synth, (m, on) => keyboard.setSounding(m, on)), t: 0, shown: 0, paused: false };
+  conductor.scrubStart();
+  runReplay();
+  render();
+}
+
+function runReplay(): void {
+  const r = replay;
+  if (!r) return;
+  const notes = playedNotes(r.play).map((n) => ({ ...n, velocity: VELOCITY_REF }));
+  r.paused = false;
+  r.player = new Player(audio().synth, (m, on) => keyboard.setSounding(m, on)); // the synth may have been rebuilt
+  r.player.play(notes, r.t, (s) => {
+    r.t = s;
+    conductor.scrubTo(beatAt(r.play.beats, s));
+    // Wrong notes and misses flash as they did.
+    for (const e of r.play.events) {
+      if (e.t <= r.shown || e.t > s) continue;
+      if (e.type === 'on' && e.result === 'wrong') keyboard.flash(e.midi, 'wrong');
+      else if (e.type === 'missed') for (const m of e.midis) keyboard.flash(m, 'wrong');
+    }
+    r.shown = s;
+    falling.draw(conductor.beat);
+    showReplayText();
+  }, () => {
+    if (replay !== r || r.paused) return;
+    if (r.t >= r.play.duration - 0.05 || !notes.length) { r.t = r.play.duration; r.paused = true; showReplayText(); render(); }
+  });
+  showReplayText();
+}
+
+function showReplayText(): void {
+  if (!replay) return;
+  const f = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  $('replayText').textContent = `Your play · ${f(replay.t)} / ${f(replay.play.duration)}`;
+  $('replayPause').textContent = replay.paused ? '▶' : '⏸';
+  $('replayPause').setAttribute('aria-label', replay.paused ? 'Go on' : 'Pause playback');
+}
+
+function pauseReplay(): void {
+  const r = replay;
+  if (!r || r.paused) return;
+  r.paused = true;
+  r.player.stop();
+  showReplayText();
+}
+
+function toggleReplay(): void {
+  const r = replay;
+  if (!r) return;
+  if (!r.paused) { pauseReplay(); return; }
+  if (r.t >= r.play.duration - 0.05) { r.t = 0; r.shown = 0; } // at the end: from the start
+  runReplay();
+}
+
+function closeReplay(): void {
+  const r = replay;
+  if (!r) return;
+  replay = null;
+  r.paused = true;
+  r.player.stop();
+  conductor.scrubEnd();
+  toReady();
+}
+
+$('playBack').addEventListener('click', () => { if (lastPlay) playBack(lastPlay); });
+$('replayPause').addEventListener('click', toggleReplay);
+$('replayClose').addEventListener('click', closeReplay);
+
+/** Your last plays of this song, in the Song sheet. */
+function fillPlayList(): void {
+  const plays = isFree() ? [] : playsOf(song.id);
+  $('playsHead').hidden = plays.length === 0;
+  $('playList').replaceChildren(...plays.map((p) => {
+    const row = document.createElement('div');
+    row.className = 'play-row';
+    const b = Object.assign(document.createElement('button'), { type: 'button', textContent: '▶' });
+    b.setAttribute('aria-label', 'Play back');
+    b.addEventListener('click', () => playBack(p));
+    row.append(Object.assign(document.createElement('span'), { textContent: playSummary(p) }), b);
+    return row;
+  }));
 }
 
 // ---- playback: hear the song (the hands shown) from the notes at the keys ----
@@ -602,13 +900,15 @@ function render(): void {
  */
 function startPlayback(): void {
   if (isFree() || !session.steps.length) return;
+  if (run === 'running') pauseRun();
+  if (run === 'over') toReady();
   heldEarly.clear();
   const bps = conductor.beatsPerS;
   const hands = handsOf(settings.hands);
   const notes = song.events.filter((e) => hands.has(e.hand))
     .map((e) => ({ midi: e.midi, start: e.start / bps, duration: e.dur / bps, velocity: VELOCITY_REF }));
   conductor.scrubStart();
-  if (session.finished) conductor.scrubTo(-Infinity); // clamped to the lead-in
+  if (session.finished) { const from = conductor.beat; conductor.scrubTo(-Infinity); scrollFrom(from); } // clamped to the lead-in
   // A new player each time: the synth is rebuilt after the screen has been locked.
   player = new Player(audio().synth, (m, on) => keyboard.setSounding(m, on));
   player.play(notes, conductor.beat / bps, (s) => conductor.scrubTo(s * bps), () => {
@@ -655,6 +955,10 @@ function judge(d: WaitDriver | CalibrationDriver, onsets: readonly NoteOnset[], 
   const moves = d.feed(onsets, now);
   if (DEBUG && (onsets.length || moves.length)) {
     console.debug(`t=${now.toFixed(2)} step=${session.position} onsets=${onsets.map((o) => `${o.midi}:${o.gain.toFixed(2)}`).join(',')} moves=${moves.map((m) => `${m.result}:${m.midi}`).join(',')}`);
+  }
+  if (d !== calDriver()) for (const o of onsets) {
+    const m = moves.find((x) => x.midi === o.midi);
+    note({ type: 'on', midi: o.midi, source: 'mic', ...(m ? verdict(m.result, m.timing ?? null) : {}) });
   }
   applyMoves(moves);
   // Every note heard is shown, also those that did not count (already played,
@@ -730,7 +1034,7 @@ async function setMode(m: Mode): Promise<void> {
   if (m === 'listen' && useNeural() && !isFree()) neural.start(micRate);
   else if (!liveSink) neural.stop();
   conductor.lenient = m === 'calibrate';
-  if (m === 'calibrate') { stopPlayback(); session.restart(); conductor.restart(); }
+  if (m === 'calibrate') { stopPlayback(); const from = conductor.beat; session.restart(); conductor.restart(); scrollFrom(from); }
   makeDriver();
   releaseMicIfUnused();
   render();
@@ -847,6 +1151,7 @@ const editor = new EditorPanel({
 
 function openEditor(u: UserSong): void {
   stopPlayback();
+  openSheet(null); // it slides away rather than vanishing with the practice view
   void setMode('idle');
   document.body.classList.add('editing');
   editor.open(u, $('stage'));
@@ -941,8 +1246,8 @@ function fillEditorSongList(): void {
 }
 
 function showError(msg: string | null): void {
-  $('error').hidden = msg === null;
-  $('error').textContent = msg ?? '';
+  if (msg !== null) $('error').textContent = msg; // kept while it shrinks away
+  setShown($('error'), msg !== null);
 }
 
 // ---- wiring ----
@@ -1064,7 +1369,13 @@ function offerRestart(show: boolean): void {
   if (show) restartTimer = window.setTimeout(() => offerRestart(false), 4000);
 }
 $('readoutBtn').addEventListener('click', () => offerRestart(restartBtn.hidden !== false));
-const restart = () => { stopPlayback(); session.restart(); conductor.restart(); makeDriver(); render(); };
+/** Back to the start, ready (a play in progress is kept as stopped). */
+const restart = () => {
+  stopPlayback();
+  closeReplay();
+  if (run === 'running' || run === 'paused') finishRun(false);
+  toReady();
+};
 restartBtn.addEventListener('click', () => { offerRestart(false); restart(); });
 $('again').addEventListener('click', restart);
 const listenSel = $<HTMLSelectElement>('listenWith');
@@ -1095,6 +1406,7 @@ fingerSwitch.addEventListener('change', () => {
   settings.fingerKeys = fingerSwitch.checked;
   saveSettings(settings);
   keyWin = null; // placed afresh at the new size
+  keyWinMoved = false;
   shownRange = '';
   fitWindow();
   showKeys();
@@ -1118,6 +1430,8 @@ $('resetCal').addEventListener('click', () => {
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) return;
   stopPlayback();
+  if (run === 'running') pauseRun(); // the clock would run on meanwhile
+  pauseReplay();
   void setMode('idle');
   engine.stopMic(); // the audio context itself is kept and resumed when visible again
   editor.stopRecording(); // timing would be meaningless across the pause

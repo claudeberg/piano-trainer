@@ -1,3 +1,5 @@
+import { morphSize } from './motion';
+import type { KeyRect } from './layout';
 import { SongEditor, snap } from '../music/songEditor';
 import { exportMidi, importMidi, toTimed, LOWEST, HIGHEST, CHORD_S, type UserSong } from '../music/userSongs';
 import { Player } from '../audio/player';
@@ -447,9 +449,11 @@ export class EditorPanel {
   keysShown(low: number, high: number): void {
     this.low = low;
     this.high = high;
-    this.roll?.setRange(low, high);
     if (this.editor) this.refresh();
   }
+
+  /** Where the host's keyboard draws its keys, every frame while they move: the roll lines up with them. */
+  keysLaidOut(keys: readonly KeyRect[]): void { this.roll?.setLayout(keys); }
 
   // ---- which keys are shown: moved by whole white keys ----
   private panRest = 0;
@@ -546,9 +550,12 @@ export class EditorPanel {
     $<HTMLButtonElement>('edQuant').disabled = this.grid === 0;
     // Notes the player selected: the selection bar replaces the input row (not for the note step input just selected).
     const chosen = sel.length > 0 && [...ed.selected].join() !== this.stepSel;
-    $('edSelBar').hidden = !chosen;
-    $('edInputBar').hidden = chosen;
     $('edSelCount').innerHTML = `${sel.length}<span class="wide"> selected</span>`; // "64 ✕" on a phone
+    // The toolbar's height changes with the buttons swapped in: it grows or shrinks to it.
+    if ($('edSelBar').hidden === chosen) morphSize($('edSelBar').parentElement!, 'height', () => {
+      $('edSelBar').hidden = !chosen;
+      $('edInputBar').hidden = chosen;
+    });
     // • : changes not saved yet (Save / Save as in the song sheet, ⌘S).
     const unsaved = this.host.unsaved();
     $('edTitleShow').textContent = `${unsaved ? '• ' : ''}${ed.song.title}`;
