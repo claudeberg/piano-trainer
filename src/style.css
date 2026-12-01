@@ -226,6 +226,11 @@ body:not(.editing) .roll { display: none; }
 .label::after { content: attr(data-label); }
 .key.black .label { visibility: hidden; font-size: 11px; }
 .key.middle-c .label { font-weight: 700; color: var(--right); }
+/* Narrow keys: only the Cs are named (see Keyboard.fitLabels), unless a key is lit or bent. */
+/* A C's name is wider than its key: lift the C above its white neighbours (black keys, later in the page, stay on top). */
+.keyboard.c-labels .key.white.c { z-index: 2; }
+.keyboard.c-labels .key.white.c .label { font-size: 11px; }
+.keyboard.c-labels .key.white:not(.c):not(.down):not(.sounding):not(.target):not(.correct):not(.wrong):not(.heard):not(.early):not(.late) .label:not([data-bend]) { visibility: hidden; }
 
 /* Pressed on screen, or sounding on the piano (heard, in free play). */
 .key.down, .key.sounding { background: var(--press); }

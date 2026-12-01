@@ -11,6 +11,8 @@ const MARK_MS = 700;
 
 /** Pitch bend range, semitones each way (General MIDI's default bend range). */
 export const BEND_RANGE = 2;
+/** White-key width (CSS px) below which only the Cs are labelled: a "C4" label at 13 px is ~18 px wide. */
+const LABEL_MIN_PX = 22;
 /** Vertical travel (CSS px) that does not bend, so a sideways slide with a wobbly finger stays in tune. */
 const BEND_DEAD_PX = 10;
 
@@ -30,6 +32,8 @@ const BEND_DEAD_PX = 10;
 export class Keyboard {
   readonly el: HTMLElement;
   private keys = new Map<number, HTMLElement>();
+  /** White keys in the current range (their width decides how many keys are labelled). */
+  private whites = 1;
   private targets = new Map<number, Hand>();
   private timers = new Map<number, number>();
   /** Keys heard sounding on the piano (lit like a pressed key from note start to end). */
@@ -48,6 +52,7 @@ export class Keyboard {
   ) {
     this.el = document.createElement('div');
     this.el.className = 'keyboard';
+    new ResizeObserver(() => this.fitLabels()).observe(this.el);
     // A finger keeps reporting while it slides between keys (see bindPointers).
     bindPointers(this.el, {
       down: (e) => {
@@ -170,10 +175,13 @@ export class Keyboard {
     for (const id of [...this.fingers.keys()]) this.moveFinger(id, null);
     this.el.replaceChildren();
     this.keys.clear();
-    for (const k of keyLayout(low, high)) {
+    const layout = keyLayout(low, high);
+    this.whites = layout.filter((k) => !k.black).length;
+    for (const k of layout) {
       const el = document.createElement('div');
       el.className = k.black ? 'key black' : 'key white';
       if (k.midi === 60) el.classList.add('middle-c');
+      if (k.midi % 12 === 0) el.classList.add('c');
       el.dataset.midi = String(k.midi);
       el.style.left = `${k.x * 100}%`;
       el.style.width = `${k.w * 100}%`;
@@ -187,6 +195,16 @@ export class Keyboard {
     }
     this.setTargets(this.targets);
     for (const m of this.sounding) this.keys.get(m)?.classList.add('sounding');
+    this.fitLabels();
+  }
+
+  /**
+   * Narrow keys (many keys on a small screen): only the Cs keep their name
+   * (C4...), 7 keys apart so they never overlap; keys lit up still show theirs.
+   */
+  private fitLabels(): void {
+    const w = this.el.clientWidth / this.whites;
+    this.el.classList.toggle('c-labels', w > 0 && w < LABEL_MIN_PX);
   }
 
   /** Keys to press now, coloured by hand. */
