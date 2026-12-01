@@ -27,6 +27,12 @@ export interface Settings {
   sound: string;
   /** Early/late rules, timing window and speed (see timing.ts). */
   timing: TimingOptions;
+  /**
+   * Which timing defaults the stored timing was saved under. 2: early press
+   * defaults to catch-up. Settings from before (no value) have the old
+   * default "nothing" stored; it is read as catch-up once.
+   */
+  timingRev: number;
   /** Show early / on time / late on each counted note, and totals at the end. */
   timingMarks: boolean;
   /** Keyboard range: fitted to each song, or a fixed low..high (MIDI, inclusive). */
@@ -40,10 +46,12 @@ export interface Settings {
 export interface KeyRange { fit: boolean; low: number; high: number }
 
 const KEY = 'piano-trainer.settings.v2';
+/** See Settings.timingRev. */
+const TIMING_REV = 2;
 const TEMPLATES_KEY = 'piano-trainer.templates.v1';
 const DEFAULTS: Settings = {
   songId: 'free', hands: 'LR', ignoreOctave: false, recSource: 'keys', addNotes: true, listener: 'builtin', sound: DEFAULT_SOUND,
-  timing: { ...DEFAULT_TIMING }, timingMarks: false,
+  timing: { ...DEFAULT_TIMING }, timingRev: TIMING_REV, timingMarks: false,
   keys: { fit: true, low: 48, high: 83 }, // C3..B5 when first switched off "fit"
   pedalPanel: false, pedalMode: 'sustain',
 };
@@ -64,6 +72,7 @@ export function loadSettings(): Settings {
       listener: p.listener === 'builtin' || p.listener === 'neural' ? p.listener : DEFAULTS.listener,
       sound: typeof p.sound === 'string' ? p.sound : DEFAULTS.sound,
       timing: loadTiming(p as Partial<Settings> & { catchUp?: unknown }),
+      timingRev: TIMING_REV,
       timingMarks: typeof p.timingMarks === 'boolean' ? p.timingMarks : DEFAULTS.timingMarks,
       keys: p.keys && typeof p.keys.fit === 'boolean' && isValidRange(p.keys.low, p.keys.high)
         ? { fit: p.keys.fit, low: p.keys.low, high: p.keys.high }
@@ -79,8 +88,10 @@ export function loadSettings(): Settings {
 function loadTiming(p: Partial<Settings> & { catchUp?: unknown }): TimingOptions {
   const t: Partial<TimingOptions> = p.timing ?? {};
   return {
-    // The earlier "Catch up" checkbox maps onto early press = catch-up.
-    early: t.early === 'nothing' || t.early === 'catchup' || t.early === 'miss' ? t.early
+    // The earlier "Catch up" checkbox maps onto early press = catch-up; "nothing" saved before
+    // catch-up became the default (TIMING_REV 2) was that default, not a choice.
+    early: t.early === 'nothing' && p.timingRev !== TIMING_REV ? DEFAULT_TIMING.early
+      : t.early === 'nothing' || t.early === 'catchup' || t.early === 'miss' ? t.early
       : p.catchUp === true ? 'catchup' : DEFAULT_TIMING.early,
     late: t.late === 'wait' || t.late === 'wait1' || t.late === 'miss' ? t.late : DEFAULT_TIMING.late,
     windowS: (WINDOW_CHOICES as readonly number[]).includes(t.windowS as number) ? t.windowS! : DEFAULT_TIMING.windowS,

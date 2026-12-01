@@ -24,7 +24,7 @@ export interface TimingOptions {
   speed: number;
 }
 
-export const DEFAULT_TIMING: TimingOptions = { early: 'nothing', late: 'wait', windowS: 0.2, speed: 1 };
+export const DEFAULT_TIMING: TimingOptions = { early: 'catchup', late: 'wait', windowS: 0.2, speed: 1 };
 export const WINDOW_CHOICES = [0.1, 0.2, 0.4] as const; // Tight, Normal (Synthesia's default ±0.2 s), Loose
 export const SPEED_MIN = 0.5;
 export const SPEED_MAX = 2;

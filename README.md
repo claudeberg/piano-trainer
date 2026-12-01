@@ -22,8 +22,9 @@ microphone. Record what you play, on screen or on a real piano, into songs you c
 - **Timing** sets how strict the song is, and **Keys** which part of the
   piano is shown:
   - *Early press* (a right note before its timing window): **Nothing**
-    (ignored), **Catch up** (counts; notes speed up to meet it) or **Miss**
-    (the note is missed).
+    (ignored; a key held until its note arrives counts then), **Catch up**
+    (the default: counts; notes speed up to meet it) or **Miss** (the note is
+    missed).
   - *Late note* (a note reaches the keys unplayed): **Wait forever**, **Wait
     1 beat** (then missed) or **Miss** (notes never stop; missed once the
     window has passed).
