@@ -99,16 +99,15 @@
       </div>
 
       <section id="songSheet" class="sheet practice" role="dialog" aria-label="Song" hidden>
-        <div class="sheet-head"><h2>Song</h2><button type="button" class="primary" data-close>Done</button></div>
+        <div class="sheet-head"><h2>Song</h2><span class="head-buttons">
+          <button id="openEditor" type="button" title="Open the song editor on this song (built-in songs open as a copy); new songs, opening and deleting songs are there">✎ Open editor</button>
+          <button type="button" class="primary" data-close>Done</button></span></div>
         <div class="sheet-row song-only"><span>Hands</span>
           <div class="seg" role="radiogroup" aria-label="Hands">
             <button type="button" data-hands="L" role="radio">Left</button>
             <button type="button" data-hands="R" role="radio">Right</button>
             <button type="button" data-hands="LR" role="radio">Both</button>
           </div>
-        </div>
-        <div class="sheet-actions">
-          <button id="openEditor" type="button" title="Open the song editor on this song (built-in songs open as a copy); new songs, opening and deleting songs are there">✎ Open editor</button>
         </div>
         <!-- Your last plays of this song (newest first), each to play back. -->
         <h3 id="playsHead" class="song-only" hidden>Your last plays</h3>

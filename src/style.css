@@ -439,6 +439,7 @@ button.primary { background: var(--right); border-color: var(--right); }
 .sheet[hidden] { display: none; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
 .sheet-head h2 { margin: 0; font-size: 17px; }
+.sheet-head .head-buttons { display: flex; gap: 8px; }
 .sheet h3 { margin: 14px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
 .sheet-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; border-bottom: 1px solid #2a2f3b; }
 .sheet-row > span:first-child { color: var(--text); }
