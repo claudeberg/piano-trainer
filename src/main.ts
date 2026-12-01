@@ -24,6 +24,7 @@ import { Conductor } from './timing';
 import { SOUNDS, DEFAULT_SOUND, builtInSound, VELOCITY_REF, type SoundDef } from './audio/synth';
 import { Player } from './audio/player';
 import { KeyMotion } from './ui/keyMotion';
+import { SongLibraryView, type LibraryEntry } from './ui/songLibrary';
 import { setShown, morphSize, fadeIn, easeOut, reducedMotion, MOTION_MS } from './ui/motion';
 import { loadInstruments, saveInstruments, newInstrumentId, cloneSound } from './audio/instruments';
 import { InstrumentPanel } from './ui/instrumentPanel';
@@ -105,50 +106,24 @@ const findSong = (id: string): Song | undefined => {
 };
 const isFree = () => song.id === FREE_PLAY.id;
 
-/**
- * The song library: Free play, the songs, the complete pieces grouped by
- * difficulty (G. Henle's levels), then the user's own songs.
- */
-/**
- * The song library, as rows to choose from: Free play (practice only), the songs, the pieces by
- * level, then the user's own. The same list in practice (choose to practise) and in the editor
- * (choose to edit).
- */
-function songLibrary(current: string, withFreePlay: boolean, choose: (id: string) => void): HTMLElement[] {
-  const row = (id: string, name: string, detail: string | null) => {
-    const r = document.createElement('button');
-    r.type = 'button';
-    r.className = 'lib-row' + (id === current ? ' current' : '');
-    r.dataset.song = id;
-    r.setAttribute('aria-pressed', String(id === current));
-    const n = document.createElement('span');
-    n.className = 'lib-name';
-    n.append(Object.assign(document.createElement('span'), { textContent: name }));
-    if (detail) n.append(Object.assign(document.createElement('small'), { textContent: detail }));
-    r.append(n);
-    r.addEventListener('click', () => choose(id));
-    return r;
-  };
-  const heading = (text: string) => Object.assign(document.createElement('h3'), { textContent: text });
-  const out: HTMLElement[] = [];
-  if (withFreePlay) out.push(row(FREE_PLAY.id, FREE_PLAY.title, 'Play anything; what you play rises up the screen'));
-  out.push(heading('Songs'));
-  for (const s of SONGS) out.push(row(s.id, s.title, null));
-  const levels = [...new Set(LIBRARY.map((p) => p.level))].sort((a, b) => a - b);
-  for (const level of levels) {
-    out.push(heading(`Pieces · level ${level} of 9`));
-    for (const p of LIBRARY.filter((x) => x.level === level)) out.push(row(p.id, p.title, `${p.by} · ${p.work}`));
-  }
-  if (userSongs.length) {
-    out.push(heading('My songs'));
-    for (const u of userSongs) out.push(row(u.id, u.title, null));
-  }
-  return out;
+/** Every song for the library: the short songs, the pieces from scores, then the user's own. */
+function libraryEntries(): LibraryEntry[] {
+  const seconds = (x: Song) => (Math.max(0, ...x.events.map((e) => e.start + e.dur)) * 60) / x.bpm;
+  return [
+    ...SONGS.map((x): LibraryEntry => ({ id: x.id, title: x.title, group: 'songs', seconds: seconds(x) })),
+    ...LIBRARY.map((x): LibraryEntry => ({ id: x.id, title: x.title, group: 'pieces', by: x.by, work: x.work, level: x.level, seconds: seconds(x) })),
+    ...userSongs.map((u): LibraryEntry => { const x = toSong(u); return { id: x.id, title: x.title, group: 'mine', seconds: seconds(x) }; }),
+  ];
 }
+/** The library in practice's Song sheet (choose to practise) and in the editor's (choose to edit; no Free play). */
+const library = new SongLibraryView(libraryEntries, (id) => selectSong(id), FREE_PLAY);
+const editorLibrary = new SongLibraryView(libraryEntries, (id) => editFromLibrary(id), null);
+songList.append(library.el);
+$('edSongList').append(editorLibrary.el);
+// The editor's Song sheet opens its library where the song being edited is (once the editor's own handler, added later, has opened it).
+$('edSongBtn').addEventListener('click', () => queueMicrotask(() => { if (!$('edSheet').hidden) editorLibrary.reveal(editor.current?.id ?? ''); }));
 
-function fillSongList(): void {
-  songList.replaceChildren(...songLibrary(song.id, true, selectSong));
-}
+function fillSongList(): void { library.setCurrent(song.id); }
 
 function persistSongs(): void {
   if (!saveUserSongs(userSongs)) showError('Could not save your songs on this device (storage full, or private browsing).');
@@ -326,6 +301,7 @@ function openSheet(s: HTMLElement | null): void {
   sheet = s;
   if (s === settingsSheet) timingPanel.show({ timing: settings.timing, marks: settings.timingMarks });
   if (s && s !== builder.el) s.hidden = false;
+  if (s === songSheet && songSheet.hidden === false && songBtn.getAttribute('aria-pressed') !== 'true') library.reveal(song.id); // opens where the song is
   songBtn.setAttribute('aria-pressed', String(s === songSheet));
   settingsBtn.setAttribute('aria-pressed', String(s === settingsSheet));
 }
@@ -936,9 +912,7 @@ function openEditorHere(): void {
   else editSong(newSongFrom([], DEFAULT_BPM, 'New song'), true);
 }
 
-function fillEditorSongList(): void {
-  $('edSongList').replaceChildren(...songLibrary(editor.current?.id ?? '', false, editFromLibrary));
-}
+function fillEditorSongList(): void { editorLibrary.setCurrent(editor.current?.id ?? ''); }
 
 function showError(msg: string | null): void {
   if (msg !== null) $('error').textContent = msg; // kept while it shrinks away

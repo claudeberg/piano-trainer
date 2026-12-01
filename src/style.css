@@ -422,6 +422,18 @@ button.primary { background: var(--right); border-color: var(--right); }
 /* The current song: outlined in blue, its title readable (not the solid fill of a pressed button). */
 .lib-row[aria-pressed='true'] { background: #2f3a52; border: 1px solid var(--right); border-radius: 10px; }
 .lib-row.current .lib-name > span { color: var(--text); font-weight: 600; }
+/* Library pages: a back button and the page's title, search on the start page, rows that open pages. */
+.library { overflow: hidden; }
+.lib-head { display: flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 8px; }
+.lib-head h3 { margin: 0; text-transform: none; letter-spacing: 0; font-size: 16px; color: var(--text); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lib-back { flex: none; min-height: 36px; padding: 0 10px; background: none; border-color: transparent; color: var(--right); max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lib-search { width: 100%; height: 40px; margin: 4px 0 6px; font: inherit; color: var(--text); background: #2a2f3b; border: 1px solid #3a4050; border-radius: 10px; padding: 0 12px; -webkit-user-select: text; user-select: text; }
+.lib-search[hidden] { display: none; }
+.lib-name { flex: 1; }
+.lib-chev { flex: none; color: var(--muted); font-size: 22px; padding: 0 6px; }
+/* A page with the current song in it: a dot before its name. */
+.lib-row.has-current .lib-name > span::before { content: '●'; color: var(--right); font-size: 10px; vertical-align: middle; margin-right: 6px; }
+.lib-note { color: var(--muted); font-size: 13px; margin: 10px 4px; }
 .sheet-cols { display: grid; grid-template-columns: 1fr; gap: 0 32px; }
 /* On/off switches. */
 input.switch { appearance: none; -webkit-appearance: none; width: 51px; height: 31px; border-radius: 16px; background: #3a4050; position: relative; margin: 0; flex: none; transition: background 150ms; }

@@ -36,7 +36,13 @@ back to the start. With the system's Reduce Motion setting it is all instant
   length the time it was held: blue from the screen keys, green from the
   piano when **🎤 Listen** is on. The keys show C3–B4 unless **Keys** sets
   a range.
-- **Song** opens the library:
+- **Song** opens the library. Its start page has Free play, a search (titles,
+  composers, works) and the categories: **Songs**, **Pieces by level** (one page
+  per level), **Pieces by composer** (one page per composer) and **My songs**.
+  Each opens a page of its songs, with **‹** back to the page before; pages
+  slide in. Rows show the composer, work, level and playing time. The library
+  opens on the page of the song being practised, and a dot marks the way to
+  it. The editor's Song sheet has the same library (without Free play).
   - **Songs**: seven short songs (C major scale, Mary Had a Little Lamb,
     Twinkle Twinkle, Frère Jacques, Ode to Joy, the Jingle Bells chorus,
     the opening of Für Elise) with simple left hands, at normal playing
