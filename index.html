@@ -178,13 +178,17 @@
         <div id="edSongList" class="song-list" aria-label="Open a song"></div>
       </section>
 
-      <!-- Import MIDI of a file with several instruments: the parts to take (filled by editorPanel.ts). -->
-      <section id="edParts" class="sheet" role="dialog" aria-label="Parts to import" hidden>
-        <div class="sheet-head"><h2 id="edPartsTitle">Parts</h2><span class="head-buttons">
-          <button id="edPartsCancel" type="button">Cancel</button>
-          <button id="edPartsOk" type="button" class="primary">Import</button></span></div>
-        <div id="edPartList" class="part-list"></div>
-      </section>
+      <!-- The app's own questions (ui/ask.ts): the browser's confirm/prompt do nothing in a sandboxed frame. -->
+      <div id="askBox" class="askbox" role="alertdialog" aria-modal="true" aria-labelledby="askText" hidden>
+        <form id="askForm" class="askcard">
+          <p id="askText"></p>
+          <input id="askInput" type="text" maxlength="80" aria-labelledby="askText" hidden />
+          <div class="sheet-actions">
+            <button id="askNo" type="button">Cancel</button>
+            <button id="askOk" type="submit" class="primary">OK</button>
+          </div>
+        </form>
+      </div>
 
       <!-- Sound is off and a tap is needed to start it (touch screens only; see main.ts). Any tap starts it; OK is there to be tapped. -->
       <div id="soundGate" class="soundgate" role="alertdialog" aria-label="Sound is off" hidden>

@@ -18,6 +18,8 @@ export interface MidiNote {
   duration: number;
   /** 1..127 */
   velocity: number;
+  /** Read from a file: the part it is in (`track:channel`). */
+  part?: string;
 }
 
 const PPQ = 480;
@@ -99,6 +101,10 @@ export interface MidiPart {
   notes: number;
   low: number;
   high: number;
+  /** The middle note (half the notes are at or below it). */
+  median: number;
+  /** Share of its notes that start together with another of its notes (0: a single line, 1: all chords). */
+  chords: number;
 }
 
 type Raw = { tick: number; kind: 'on' | 'off' | 'tempo'; part?: string; key?: number; vel?: number; tempo?: number };
@@ -172,12 +178,18 @@ function parseMidi(data: Uint8Array): { division: number; raws: Raw[]; parts: Ma
 
 /** The file's parts, in file order, with how many notes each has and their range. */
 export function midiParts(data: Uint8Array): MidiPart[] {
-  const { raws, parts } = parseMidi(data);
+  const { division, raws, parts } = parseMidi(data);
+  const together = Math.max(1, Math.round(division / 48)); // notes this close (a 1/48 beat) start together
   return [...parts].map(([id, info]) => {
-    const keys = raws.filter((r) => r.part === id && r.kind === 'on').map((r) => r.key!);
+    const ons = raws.filter((r) => r.part === id && r.kind === 'on');
+    const keys = ons.map((r) => r.key!).sort((a, b) => a - b);
+    const at = new Map<number, number>();
+    for (const r of ons) { const t = Math.round(r.tick / together); at.set(t, (at.get(t) ?? 0) + 1); }
+    const chords = ons.filter((r) => at.get(Math.round(r.tick / together))! > 1).length / Math.max(ons.length, 1);
     const drums = info.ch === DRUM_CHANNEL;
     const program = info.program ?? 0;
-    return { id, name: drums ? 'Drums' : GM_NAMES[program], track: info.track, program, drums, notes: keys.length, low: Math.min(...keys), high: Math.max(...keys) };
+    return { id, name: drums ? 'Drums' : GM_NAMES[program], track: info.track, program, drums, notes: keys.length,
+      low: keys[0], high: keys[keys.length - 1], median: keys[keys.length >> 1], chords };
   }).filter((p) => p.notes > 0);
 }
 
@@ -200,7 +212,7 @@ function pairNotes(raws: readonly Raw[], at: (r: Raw) => number): MidiNote[] {
       open.set(id, list);
     } else {
       const s = open.get(id)?.shift();
-      if (s) notes.push({ midi: r.key!, start: s.start, duration: t - s.start, velocity: s.vel });
+      if (s) notes.push({ midi: r.key!, start: s.start, duration: t - s.start, velocity: s.vel, part: r.part });
     }
   }
   return notes.sort((a, b) => a.start - b.start || a.midi - b.midi);

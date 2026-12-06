@@ -157,6 +157,14 @@ body:not(.editing) .roll { display: none; }
 .soundgate button { min-width: 64px; }
 .soundgate[hidden] { display: none; }
 
+/* A question (ui/ask.ts): a card over a dimmed page; the answer is needed before going on. */
+.askbox { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; padding: 16px; background: #0009; }
+.askbox[hidden] { display: none; }
+.askcard { width: min(380px, 100%); background: var(--panel); border: 1px solid #3a4050; border-radius: 16px; box-shadow: 0 10px 40px #000a; padding: 16px; }
+.askcard p { margin: 0 0 12px; line-height: 1.4; }
+.askcard input { width: 100%; box-sizing: border-box; margin-bottom: 4px; }
+.askcard .sheet-actions { justify-content: flex-end; }
+
 /* --- notes and keys, with the wheel-and-pedal panel to their left --- */
 .play { flex: 1; display: flex; min-height: 0; }
 .playcol { flex: 1; display: flex; flex-direction: column; min-width: 0; }
@@ -440,10 +448,6 @@ button.primary { background: var(--right); border-color: var(--right); }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
 .sheet-head h2 { margin: 0; font-size: 17px; }
 .sheet-head .head-buttons { display: flex; gap: 8px; }
-/* Import MIDI: one row per part: hear it, what it is, take it or not. */
-.part-row { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid #2a2f3a; }
-.part-row .part-what { flex: 1; min-width: 0; }
-.part-row .part-what small { display: block; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sheet h3 { margin: 14px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
 .sheet-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; border-bottom: 1px solid #2a2f3b; }
 .sheet-row > span:first-child { color: var(--text); }
@@ -506,7 +510,7 @@ input.switch:checked::after { left: 22px; }
   .top .icon { width: auto; padding: 0 14px; gap: 8px; }
   .top .lbl { display: inline; }
   /* Settings: a panel on the right, between the top bar and the keys; the notes stay in view. */
-  #settingsSheet, #edSheet, #edParts {
+  #settingsSheet, #edSheet {
     left: auto; top: 0; width: min(420px, 100%); max-height: none;
     border-radius: 16px 0 0 16px; border-top: 0; border-left: 1px solid #3a4050;
     box-shadow: -8px 0 30px #0008;
@@ -575,17 +579,20 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 }
 
 /* Overlays take no room: they fade and slide in and out (display flips once hidden). */
-.sheet, .popmenu, .done, .restart, .readout .mode, #missed, .meter, .runbar, .pausebtn, .soundgate {
+.sheet, .popmenu, .done, .restart, .readout .mode, #missed, .meter, .runbar, .pausebtn, .soundgate, .askbox {
   transition: opacity var(--motion) var(--ease), transform var(--motion) var(--ease), display var(--motion) allow-discrete;
 }
 .sheet { --enter: translateY(32px); }
 .popmenu { --enter: scale(0.96); transform-origin: top center; }
 .soundgate { --enter: translateX(-50%) translateY(-16px); }
+.askbox { --enter: none; }
+.askbox .askcard { transition: transform var(--motion) var(--ease); }
+.askbox[hidden] .askcard { transform: scale(0.96); }
 @media (min-width: 760px) {
-  #settingsSheet, #edSheet, #edParts { --enter: translateX(32px); }
+  #settingsSheet, #edSheet { --enter: translateX(32px); }
   #songSheet { --enter: translateY(-8px) scale(0.98); transform-origin: top left; }
 }
-.sheet[hidden], .popmenu[hidden], .done[hidden], .restart[hidden], .readout .mode[hidden], #missed[hidden], .meter[hidden], .runbar[hidden], .pausebtn[hidden], .soundgate[hidden] {
+.sheet[hidden], .popmenu[hidden], .done[hidden], .restart[hidden], .readout .mode[hidden], #missed[hidden], .meter[hidden], .runbar[hidden], .pausebtn[hidden], .soundgate[hidden], .askbox[hidden] {
   /* Closed: fading out, it no longer takes taps (a tap right after closing reaches what is under it). */
   opacity: 0; transform: var(--enter, none); pointer-events: none;
 }
@@ -597,7 +604,8 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 
 @starting-style {
   .practice, .editor, .song-only, .falling, .rising, .roll, .edgroup > *, .ib-grid > *, .ib-harm { opacity: 0; }
-  .sheet, .popmenu, .done, .restart, .readout .mode, #missed, .meter, .runbar, .pausebtn, .soundgate { opacity: 0; transform: var(--enter, none); }
+  .sheet, .popmenu, .done, .restart, .readout .mode, #missed, .meter, .runbar, .pausebtn, .soundgate, .askbox { opacity: 0; transform: var(--enter, none); }
+  .askbox .askcard { transform: scale(0.96); }
 }
 
 /* Practice runs: Start / Resume / Stop and the playback controls, in the score row (off the notes). */

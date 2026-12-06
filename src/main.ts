@@ -13,6 +13,7 @@ import { PracticeSession } from './practice';
 import { StreamClock } from './audio/streamClock';
 import { RecordSourceMenu } from './ui/recordMenu';
 import { loadView, saveView, type ViewState, type OpenSheet } from './viewState';
+import { initAsk, askYes, askText } from './ui/ask';
 import { loadDraft, saveDraft, isDirty, type Draft } from './music/draft';
 import { keepPlay, playsOf, beatAt, playedNotes, playSummary, BEAT_SAMPLE_S, type Play, type PlayEvent } from './attempts';
 import { micDeniedHelpHere } from './ui/micHelp';
@@ -381,7 +382,7 @@ settingsBtn.addEventListener('click', () => openSheet(sheet === settingsSheet ? 
 for (const b of document.querySelectorAll<HTMLButtonElement>('.sheet [data-close]')) b.addEventListener('click', () => openSheet(null));
 // A tap on the notes (outside the open sheet) closes it.
 $('stage').addEventListener('pointerdown', (e) => {
-  if (sheet && !(e.target as HTMLElement).closest('.sheet')) openSheet(null);
+  if (sheet && !(e.target as HTMLElement).closest('.sheet, .askbox')) openSheet(null);
 }, { capture: true });
 
 const keysBtn = $<HTMLButtonElement>('keys');
@@ -1133,8 +1134,8 @@ function endFreeListening(): void {
 
 // ---- recording: live in the editor, from the screen keys and the piano ----
 /** Record: a new song opens in the editor and records what is played, on screen or on the piano (Screen | Piano). */
-function record(): void {
-  if (!openDocument(blankSong(RECORDING_BPM, `Recording ${new Date().toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}`), null, false)) return;
+async function record(): Promise<void> {
+  if (!(await openDocument(blankSong(RECORDING_BPM, `Recording ${new Date().toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}`), null, false))) return;
   editor.startRecording();
 }
 
@@ -1227,8 +1228,8 @@ function stage(): void {
 }
 
 /** Before unsaved changes are thrown away: ask. True: go ahead. */
-function mayDiscard(): boolean {
-  return !draft || !isDirty(draft) || confirm(`Discard the changes to "${draft.song.title}" that are not saved?`);
+async function mayDiscard(): Promise<boolean> {
+  return !draft || !isDirty(draft) || askYes(`Discard the changes to "${draft.song.title}" that are not saved?`, 'Discard', true);
 }
 
 /**
@@ -1236,9 +1237,9 @@ function mayDiscard(): boolean {
  * yet); opened: its content counts as saved (an opened song, a built-in one), not as new work
  * (a recording, an import). False if the player kept the unsaved changes instead.
  */
-function openDocument(doc: UserSong, base: string | null, opened: boolean): boolean {
+async function openDocument(doc: UserSong, base: string | null, opened: boolean): Promise<boolean> {
   if (editor.active) editor.flushSave();
-  if (draft && draft.song !== doc && !mayDiscard()) return false;
+  if (draft && draft.song !== doc && !(await mayDiscard())) return false;
   const from = draft && editor.active ? draft.from : song.id;
   draft = { song: structuredClone(doc), base, saved: opened ? structuredClone(doc) : null, from };
   stage();
@@ -1280,11 +1281,11 @@ function saveDoc(): void {
 }
 
 /** Save as: a new song under a name the player gives. */
-function saveDocAs(): void {
+async function saveDocAs(): Promise<void> {
   if (!draft) return;
   editor.flushSave();
-  const name = prompt('Save as', draft.base ? `${draft.song.title} (copy)` : draft.song.title)?.trim();
-  if (!name) return;
+  const name = await askText('Save as', draft.base ? `${draft.song.title} (copy)` : draft.song.title, 'Save');
+  if (!name || !draft) return;
   draft.song.id = newSongId();
   draft.song.title = name;
   userSongs.push(structuredClone(draft.song));
@@ -1296,8 +1297,8 @@ function saveDocAs(): void {
 }
 
 /** Discard changes: back to the saved version (a song never saved: empty again). */
-function discardChanges(): void {
-  if (!draft || !isDirty(draft) || !confirm(`Discard the changes to "${draft.song.title}" since it was last saved?`)) return;
+async function discardChanges(): Promise<void> {
+  if (!draft || !isDirty(draft) || !(await askYes(`Discard the changes to "${draft.song.title}" since it was last saved?`, 'Discard', true)) || !draft) return;
   draft.song = draft.saved ? structuredClone(draft.saved) : { ...draft.song, notes: [] };
   stage();
   openEditor(draft.song);
@@ -1312,6 +1313,7 @@ function showError(msg: string | null): void {
 }
 
 // ---- wiring ----
+initAsk();
 octaveBox.checked = settings.ignoreOctave;
 
 const soundSel = $<HTMLSelectElement>('sound');
@@ -1380,9 +1382,9 @@ const builder = new InstrumentPanel({
     addInstrument(def);
     builder.show(def, true);
   },
-  remove: () => {
+  remove: async () => {
     const inst = instruments.find((x) => x.id === settings.sound);
-    if (!inst || !confirm(`Delete the instrument “${inst.def.name}”?`)) return;
+    if (!inst || !(await askYes(`Delete the instrument “${inst.def.name}”?`, 'Delete', true))) return;
     instruments = instruments.filter((x) => x !== inst);
     persistInstruments();
     useSound(DEFAULT_SOUND);

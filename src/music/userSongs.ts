@@ -3,7 +3,7 @@
 // Stored in localStorage; storage can be unavailable, so access is guarded.
 import type { Hand } from './score';
 import type { Song } from './songs';
-import { readMidiBeats, writeMidi, type MidiNote } from './midiFile';
+import { midiParts, readMidiBeats, writeMidi, type MidiNote, type MidiPart } from './midiFile';
 
 export interface EditNote {
   /** Stable id within a song, so selection survives undo and edits. */
@@ -75,9 +75,44 @@ export function exportMidi(u: UserSong): Uint8Array<ArrayBuffer> {
   return writeMidi(toTimed(u), u.bpm);
 }
 
-/** Song from a MIDI file (these parts of it; all when not given): beats come from the file's ticks, tempo from its first tempo event. */
-export function importMidi(data: Uint8Array, title: string, parts?: ReadonlySet<string>): UserSong {
-  const { bpm, notes } = readMidiBeats(data, parts);
+// ---- which parts of a MIDI file to play: chosen here, nobody is asked ----
+const PIANOS = 8;                    // GM programs 0-7: the piano family
+const BASSES = [32, 40] as const;    // GM programs 32-39: the bass family
+/** A part with fewer of its notes in chords than this is one line (a tune or a bass), not an accompaniment. Assumption, from band files: tunes ~0-0.2, chord parts ~0.7-1. */
+const ONE_LINE = 0.3;
+/** Middle notes of a tune (sung range, roughly G3..C6), and below this a bass line. Assumptions. */
+const TUNE_LOW = 55, TUNE_HIGH = 84, BASS_BELOW = 48;
+
+/**
+ * The parts to play on the piano, with the hand each goes to (null: by pitch). Drums never.
+ * A piano piece (every part a piano): all of it. Otherwise the tune for the right hand (the single
+ * line in the sung range with the most notes) and the bass line for the left (the bass instrument,
+ * else the lowest single line); with no tune, the piano parts, else the part with the most notes.
+ */
+export function partsToPlay(parts: readonly MidiPart[]): Map<string, Hand | null> {
+  const pitched = parts.filter((p) => !p.drums);
+  const all = (ps: readonly MidiPart[]) => new Map(ps.map((p) => [p.id, null] as [string, Hand | null]));
+  if (pitched.length <= 1 || pitched.every((p) => p.program < PIANOS)) return all(pitched);
+  const line = (p: MidiPart) => p.chords < ONE_LINE;
+  const isBass = (p: MidiPart) => p.program >= BASSES[0] && p.program < BASSES[1];
+  const most = (ps: readonly MidiPart[]) => ps.reduce<MidiPart | null>((m, p) => (!m || p.notes > m.notes ? p : m), null);
+  const tune = most(pitched.filter((p) => line(p) && !isBass(p) && p.median >= TUNE_LOW && p.median <= TUNE_HIGH));
+  if (!tune) {
+    const pianos = pitched.filter((p) => p.program < PIANOS);
+    return all(pianos.length ? pianos : [most(pitched)!]);
+  }
+  const lines = pitched.filter((p) => line(p) && p !== tune);
+  const bass = most(lines.filter(isBass)) ?? lines.filter((p) => p.median < BASS_BELOW).sort((a, b) => a.median - b.median)[0];
+  const take = new Map<string, Hand | null>([[tune.id, 'R']]);
+  if (bass) take.set(bass.id, 'L');
+  return take;
+}
+
+/** Song from a MIDI file: the parts partsToPlay chooses; beats from the file's ticks, tempo from its first tempo event. */
+export function importMidi(data: Uint8Array, title: string): UserSong {
+  const take = partsToPlay(midiParts(data));
+  if (!take.size) throw new Error('it has no notes to play (only drums, or none)');
+  const { bpm, notes } = readMidiBeats(data, new Set(take.keys()));
   return {
     id: newSongId(),
     title,
@@ -85,7 +120,7 @@ export function importMidi(data: Uint8Array, title: string, parts?: ReadonlySet<
     beatsPerBar: 4, // time signature events are not read; 4/4 assumed
     notes: notes
       .filter((n) => n.midi >= LOWEST && n.midi <= HIGHEST)
-      .map((n, i) => ({ id: i + 1, midi: n.midi, start: clean(n.start), dur: clean(n.duration), vel: n.velocity, hand: handFor(n.midi) })),
+      .map((n, i) => ({ id: i + 1, midi: n.midi, start: clean(n.start), dur: clean(n.duration), vel: n.velocity, hand: take.get(n.part!) ?? handFor(n.midi) })),
   };
 }
 

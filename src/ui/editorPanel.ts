@@ -1,7 +1,6 @@
 import type { KeyRect } from './layout';
 import { SongEditor, snap } from '../music/songEditor';
-import { midiParts, readMidi, type MidiPart } from '../music/midiFile';
-import { midiToName } from '../music/notes';
+import { askYes } from './ask';
 import { exportMidi, importMidi, toTimed, LOWEST, HIGHEST, CHORD_S, type UserSong } from '../music/userSongs';
 import { Player } from '../audio/player';
 import type { Synth } from '../audio/synth';
@@ -118,87 +117,14 @@ export class EditorPanel {
     raf: number;
   } | null = null;
 
-  /**
-   * Import MIDI (a file picked, or a link opened): the song opens unsaved, titled from the file name.
-   * Drums are left out (their keys are drum sounds, not pitches); a file with several instruments
-   * asks which parts to take.
-   */
+  /** Import MIDI (a file picked, or a link opened): the song opens unsaved, titled from the file name; the parts to play are chosen by importMidi. */
   importMidi(data: Uint8Array, name: string): void {
-    let parts: MidiPart[];
-    try { parts = midiParts(data).filter((p) => !p.drums); } catch (err) { this.host.error(`Could not read ${name}: ${(err as Error).message}`); return; }
-    if (!parts.length) { this.host.error(`${name} has no notes to play (only drums, or none)`); return; }
-    if (parts.length === 1) this.finishImport(data, name, new Set([parts[0].id]));
-    else this.chooseParts(data, name, parts);
-  }
-
-  private finishImport(data: Uint8Array, name: string, parts: ReadonlySet<string>): void {
     try {
-      this.host.imported(importMidi(data, name.replace(/\.midi?$/i, ''), parts));
+      this.host.imported(importMidi(data, name.replace(/\.midi?$/i, '')));
       this.host.error(null);
     } catch (err) {
       this.host.error(`Could not read ${name}: ${(err as Error).message}`);
     }
-  }
-
-  /** The part being heard on the Parts sheet. */
-  private partPlayer: Player | null = null;
-
-  /** The Parts sheet: piano parts are ticked to start with (all the parts when there are none); ▶ plays a part. */
-  private chooseParts(data: Uint8Array, name: string, parts: readonly MidiPart[]): void {
-    const PIANOS = 8; // GM programs 0-7: the piano family
-    const pianos = parts.some((p) => p.program < PIANOS);
-    $('edPartsTitle').textContent = name.replace(/\.midi?$/i, '');
-    const list = $('edPartList');
-    list.replaceChildren();
-    const boxes = new Map<string, HTMLInputElement>();
-    const ok = $<HTMLButtonElement>('edPartsOk');
-    const update = () => { ok.disabled = ![...boxes.values()].some((b) => b.checked); };
-    const stopHearing = () => {
-      this.partPlayer?.stop();
-      this.partPlayer = null;
-      for (const b of list.querySelectorAll<HTMLButtonElement>('.part-play')) { b.setAttribute('aria-pressed', 'false'); b.textContent = '▶'; }
-    };
-    for (const p of parts) {
-      const row = document.createElement('label');
-      row.className = 'part-row';
-      const play = document.createElement('button');
-      play.type = 'button';
-      play.className = 'icon part-play';
-      play.textContent = '▶';
-      play.title = `Hear the ${p.name} part`;
-      play.setAttribute('aria-pressed', 'false');
-      play.addEventListener('click', (e) => {
-        e.preventDefault(); // inside the label: does not tick the part
-        const on = play.getAttribute('aria-pressed') !== 'true';
-        stopHearing();
-        if (!on) return;
-        const notes = readMidi(data, new Set([p.id]));
-        this.partPlayer = new Player(this.host.synth());
-        play.setAttribute('aria-pressed', 'true');
-        play.textContent = '■';
-        this.partPlayer.play(notes, notes[0]?.start ?? 0, () => {}, () => { play.setAttribute('aria-pressed', 'false'); play.textContent = '▶'; });
-      });
-      const what = document.createElement('span');
-      what.className = 'part-what';
-      what.textContent = p.name;
-      const detail = document.createElement('small');
-      detail.textContent = `${p.notes} notes, ${midiToName(p.low)}–${midiToName(p.high)}${p.track ? ` · ${p.track}` : ''}`;
-      what.append(detail);
-      const box = document.createElement('input');
-      box.type = 'checkbox';
-      box.className = 'switch';
-      box.checked = !pianos || p.program < PIANOS;
-      box.addEventListener('change', update);
-      boxes.set(p.id, box);
-      row.append(play, what, box);
-      list.append(row);
-    }
-    update();
-    const close = () => { stopHearing(); $('edParts').hidden = true; ok.onclick = null; $('edPartsCancel').onclick = null; };
-    ok.onclick = () => { const take = new Set([...boxes].filter(([, b]) => b.checked).map(([id]) => id)); close(); this.finishImport(data, name, take); };
-    $('edPartsCancel').onclick = close;
-    this.songSheet(false);
-    $('edParts').hidden = false;
   }
 
   constructor(private readonly host: EditorHost) {
@@ -225,7 +151,7 @@ export class EditorPanel {
     on('edSongBtn', () => this.songSheet($('edSheet').hidden !== false));
     for (const b of document.querySelectorAll<HTMLButtonElement>('#edSheet [data-close]')) b.addEventListener('click', () => this.songSheet(false));
     $('stage').addEventListener('pointerdown', (e) => {
-      if (this.editor && !$('edSheet').hidden && !(e.target as HTMLElement).closest('.sheet')) this.songSheet(false);
+      if (this.editor && !$('edSheet').hidden && !(e.target as HTMLElement).closest('.sheet, .askbox')) this.songSheet(false);
     }, { capture: true });
     on('edRest', () => { this.ed.rest(this.length); this.roll!.ensureVisible(this.ed.cursor); });
     on('edCut', () => this.ed.cut());
@@ -242,9 +168,9 @@ export class EditorPanel {
     on('edHandR', () => this.ed.setHand('R'));
     on('edExport', () => download(exportMidi(this.ed.song), 'audio/midi', `${fileStamp(this.ed.song.title)}.mid`));
     on('edImport', () => $<HTMLInputElement>('edFile').click());
-    on('edDelete', () => {
+    on('edDelete', async () => {
       const s = this.ed.song;
-      if (!confirm(`Delete "${s.title}"? This cannot be undone.`)) return;
+      if (!(await askYes(`Delete "${s.title}"? This cannot be undone.`, 'Delete', true)) || this.ed.song !== s) return;
       this.teardown();
       this.host.deleted(s);
     });
