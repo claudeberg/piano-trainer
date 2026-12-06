@@ -245,6 +245,13 @@ Quantize). A note selected by entering it keeps the input row.
 - **Song**: title, BPM, beats per bar, MIDI import/export (export writes the
   song's tempo, so beats line up in other apps; import reads beats from the
   file's ticks and its first tempo; time signatures are not read: 4/4).
+  Drums (channel 10) are left out. A file with several instruments opens a
+  **Parts** sheet: each part (track and channel) by its General MIDI
+  instrument, with ▶ to hear it; piano parts are ticked to start with.
+- **Link to a MIDI file**: `…/piano-trainer/?midi=<address of a .mid>` opens it
+  as Import MIDI does (the link is used once). The file's site has to let other
+  pages load it (CORS), as GitHub's raw file addresses do; if it does not, the
+  app says so.
 - **Keys shown**: drag sideways (or swipe sideways on a trackpad, shift+wheel)
   to scroll through the keys; pinch sideways for more or fewer keys.
 - Hardware keyboard: ⌘Z / ⇧⌘Z, ⌘A/C/X/V/D, Delete, arrows as on screen (←→ pitch,

@@ -1535,3 +1535,30 @@ function restoreView(v: ViewState): void {
   else if (v.sheet === 'builder') soundEditBtn.click();
 }
 restoreView(loadView());
+
+// ---- a link to a MIDI file: ?midi=<address of a .mid> opens it as Import MIDI does ----
+{
+  const link = new URLSearchParams(location.search).get('midi');
+  if (link) void openMidiLink(link);
+}
+async function openMidiLink(link: string): Promise<void> {
+  // Used once: a reload keeps the imported song (unsaved, as staged edits are) and does not import it again.
+  const here = new URL(location.href);
+  here.searchParams.delete('midi');
+  history.replaceState(history.state, '', here);
+  let url: URL;
+  try { url = new URL(link, location.href); } catch { showError(`Not a link to a MIDI file: ${link}`); return; }
+  const name = decodeURIComponent(url.pathname.split('/').pop() || url.hostname);
+  let data: Uint8Array;
+  try {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`the site answered ${r.status} ${r.statusText}`);
+    data = new Uint8Array(await r.arrayBuffer());
+  } catch (err) {
+    // A site that does not allow other pages to load its files (no CORS header) fails as a TypeError.
+    const why = err instanceof TypeError ? 'the site could not be reached, or does not let other pages load its files' : (err as Error).message;
+    showError(`Could not open ${name}: ${why}`);
+    return;
+  }
+  editor.importMidi(data, name);
+}

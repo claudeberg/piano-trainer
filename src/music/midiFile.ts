@@ -7,6 +7,8 @@
  * Reader: formats 0/1, note on/off on any channel, tempo changes honoured.
  * readMidi gives seconds; readMidiBeats gives quarter-note positions straight
  * from the ticks (independent of tempo) plus the first tempo, for editing.
+ * A file's parts (midiParts) are its track and channel pairs, each with its
+ * instrument; both readers can take just some of them.
  */
 export interface MidiNote {
   midi: number;
@@ -59,9 +61,50 @@ export function writeMidi(notes: readonly MidiNote[], bpm = DEFAULT_BPM): Uint8A
   ]);
 }
 
-type Raw = { tick: number; kind: 'on' | 'off' | 'tempo'; ch?: number; key?: number; vel?: number; tempo?: number };
+/**
+ * General MIDI 1 instrument names by program number (0-based), from the MIDI Manufacturers
+ * Association's GM 1 sound set. Channel 10 is percussion: its keys are drum sounds, not pitches.
+ */
+const GM_NAMES = [
+  'Acoustic Grand Piano', 'Bright Acoustic Piano', 'Electric Grand Piano', 'Honky-tonk Piano', 'Electric Piano 1', 'Electric Piano 2', 'Harpsichord', 'Clavinet',
+  'Celesta', 'Glockenspiel', 'Music Box', 'Vibraphone', 'Marimba', 'Xylophone', 'Tubular Bells', 'Dulcimer',
+  'Drawbar Organ', 'Percussive Organ', 'Rock Organ', 'Church Organ', 'Reed Organ', 'Accordion', 'Harmonica', 'Tango Accordion',
+  'Acoustic Guitar (nylon)', 'Acoustic Guitar (steel)', 'Electric Guitar (jazz)', 'Electric Guitar (clean)', 'Electric Guitar (muted)', 'Overdriven Guitar', 'Distortion Guitar', 'Guitar Harmonics',
+  'Acoustic Bass', 'Electric Bass (finger)', 'Electric Bass (pick)', 'Fretless Bass', 'Slap Bass 1', 'Slap Bass 2', 'Synth Bass 1', 'Synth Bass 2',
+  'Violin', 'Viola', 'Cello', 'Contrabass', 'Tremolo Strings', 'Pizzicato Strings', 'Orchestral Harp', 'Timpani',
+  'String Ensemble 1', 'String Ensemble 2', 'Synth Strings 1', 'Synth Strings 2', 'Choir Aahs', 'Voice Oohs', 'Synth Voice', 'Orchestra Hit',
+  'Trumpet', 'Trombone', 'Tuba', 'Muted Trumpet', 'French Horn', 'Brass Section', 'Synth Brass 1', 'Synth Brass 2',
+  'Soprano Sax', 'Alto Sax', 'Tenor Sax', 'Baritone Sax', 'Oboe', 'English Horn', 'Bassoon', 'Clarinet',
+  'Piccolo', 'Flute', 'Recorder', 'Pan Flute', 'Blown Bottle', 'Shakuhachi', 'Whistle', 'Ocarina',
+  'Lead 1 (square)', 'Lead 2 (sawtooth)', 'Lead 3 (calliope)', 'Lead 4 (chiff)', 'Lead 5 (charang)', 'Lead 6 (voice)', 'Lead 7 (fifths)', 'Lead 8 (bass + lead)',
+  'Pad 1 (new age)', 'Pad 2 (warm)', 'Pad 3 (polysynth)', 'Pad 4 (choir)', 'Pad 5 (bowed)', 'Pad 6 (metallic)', 'Pad 7 (halo)', 'Pad 8 (sweep)',
+  'FX 1 (rain)', 'FX 2 (soundtrack)', 'FX 3 (crystal)', 'FX 4 (atmosphere)', 'FX 5 (brightness)', 'FX 6 (goblins)', 'FX 7 (echoes)', 'FX 8 (sci-fi)',
+  'Sitar', 'Banjo', 'Shamisen', 'Koto', 'Kalimba', 'Bagpipe', 'Fiddle', 'Shanai',
+  'Tinkle Bell', 'Agogo', 'Steel Drums', 'Woodblock', 'Taiko Drum', 'Melodic Tom', 'Synth Drum', 'Reverse Cymbal',
+  'Guitar Fret Noise', 'Breath Noise', 'Seashore', 'Bird Tweet', 'Telephone Ring', 'Helicopter', 'Applause', 'Gunshot',
+];
+const DRUM_CHANNEL = 9; // channel 10, counted from 0
 
-function parseMidi(data: Uint8Array): { division: number; raws: Raw[] } {
+/** One part of a file: the notes of one channel in one track. */
+export interface MidiPart {
+  /** `track:channel` */
+  id: string;
+  /** The instrument (General MIDI), or Drums. */
+  name: string;
+  /** The track's name, if it has one. */
+  track: string;
+  /** GM program, 0..127 (0 when the file sets none). */
+  program: number;
+  drums: boolean;
+  notes: number;
+  low: number;
+  high: number;
+}
+
+type Raw = { tick: number; kind: 'on' | 'off' | 'tempo'; part?: string; key?: number; vel?: number; tempo?: number };
+type PartInfo = { track: string; program: number | null; ch: number };
+
+function parseMidi(data: Uint8Array): { division: number; raws: Raw[]; parts: Map<string, PartInfo> } {
   let p = 0;
   const u32 = () => ((data[p++] << 24) | (data[p++] << 16) | (data[p++] << 8) | data[p++]) >>> 0;
   const u16 = () => (data[p++] << 8) | data[p++];
@@ -75,13 +118,15 @@ function parseMidi(data: Uint8Array): { division: number; raws: Raw[] } {
   if (division & 0x8000) throw new Error('SMPTE time division not supported');
   p = hstart + hlen;
 
-  // Collect (tick, event) across tracks, plus tempo map.
+  // Collect (tick, event) across tracks, plus tempo map and each part's instrument.
   const raws: Raw[] = [];
+  const parts = new Map<string, PartInfo>();
   for (let t = 0; t < ntracks; t++) {
     if (u32() !== 0x4d54726b) throw new Error('Bad track chunk');
     const len = u32(); // read before computing end: u32() advances p
     const end = p + len;
-    let tick = 0, status = 0;
+    let tick = 0, status = 0, name = '';
+    const program = new Map<number, number>(); // channel -> program set in this track
     while (p < end) {
       tick += vlq();
       const b = data[p];
@@ -91,6 +136,7 @@ function parseMidi(data: Uint8Array): { division: number; raws: Raw[] } {
         const meta = data[p++];
         const len = vlq();
         if (meta === 0x51) raws.push({ tick, kind: 'tempo', tempo: (data[p] << 16) | (data[p + 1] << 8) | data[p + 2] });
+        if (meta === 0x03) name = new TextDecoder('latin1').decode(data.subarray(p, p + len)).trim(); // track name
         p += len;
         continue;
       }
@@ -102,19 +148,42 @@ function parseMidi(data: Uint8Array): { division: number; raws: Raw[] } {
       if (b & 0x80) { status = b; p++; }
       if (!(status & 0x80)) throw new Error('Data byte without running status');
       const type = status & 0xf0;
+      const ch = status & 0x0f;
       if (type === 0x90 || type === 0x80) {
         const key = data[p++], vel = data[p++];
-        raws.push({ tick, kind: type === 0x90 && vel > 0 ? 'on' : 'off', ch: status & 0x0f, key, vel });
-      } else if (type === 0xc0 || type === 0xd0) {
+        const part = `${t}:${ch}`;
+        // A part's instrument: the program set on its channel before its first note.
+        if (!parts.has(part)) parts.set(part, { track: '', program: program.get(ch) ?? null, ch });
+        raws.push({ tick, kind: type === 0x90 && vel > 0 ? 'on' : 'off', part, key, vel });
+      } else if (type === 0xc0) {
+        program.set(ch, data[p++]);
+      } else if (type === 0xd0) {
         p += 1;
       } else {
         p += 2;
       }
     }
+    for (const [id, info] of parts) if (id.startsWith(`${t}:`)) info.track = name;
     p = end;
   }
   raws.sort((a, b) => a.tick - b.tick || (a.kind === 'tempo' ? -1 : 0));
-  return { division, raws };
+  return { division, raws, parts };
+}
+
+/** The file's parts, in file order, with how many notes each has and their range. */
+export function midiParts(data: Uint8Array): MidiPart[] {
+  const { raws, parts } = parseMidi(data);
+  return [...parts].map(([id, info]) => {
+    const keys = raws.filter((r) => r.part === id && r.kind === 'on').map((r) => r.key!);
+    const drums = info.ch === DRUM_CHANNEL;
+    const program = info.program ?? 0;
+    return { id, name: drums ? 'Drums' : GM_NAMES[program], track: info.track, program, drums, notes: keys.length, low: Math.min(...keys), high: Math.max(...keys) };
+  }).filter((p) => p.notes > 0);
+}
+
+/** The events of these parts only (tempo events kept); all of them when parts is not given. */
+function only(raws: readonly Raw[], parts?: ReadonlySet<string>): readonly Raw[] {
+  return parts ? raws.filter((r) => r.kind === 'tempo' || parts.has(r.part!)) : raws;
 }
 
 /** Pair note-ons with note-offs; `at` maps a raw event to the time unit wanted. */
@@ -124,7 +193,7 @@ function pairNotes(raws: readonly Raw[], at: (r: Raw) => number): MidiNote[] {
   for (const r of raws) {
     const t = at(r);
     if (r.kind === 'tempo') continue;
-    const id = `${r.ch}:${r.key}`;
+    const id = `${r.part}:${r.key}`;
     if (r.kind === 'on') {
       const list = open.get(id) ?? [];
       list.push({ start: t, vel: r.vel! });
@@ -138,10 +207,10 @@ function pairNotes(raws: readonly Raw[], at: (r: Raw) => number): MidiNote[] {
 }
 
 /** Notes with start and duration in seconds (tempo map applied). */
-export function readMidi(data: Uint8Array): MidiNote[] {
+export function readMidi(data: Uint8Array, parts?: ReadonlySet<string>): MidiNote[] {
   const { division, raws } = parseMidi(data);
   let tempo = 500_000, lastTick = 0, seconds = 0;
-  return pairNotes(raws, (r) => {
+  return pairNotes(only(raws, parts), (r) => {
     seconds += ((r.tick - lastTick) * tempo) / 1e6 / division;
     lastTick = r.tick;
     if (r.kind === 'tempo') tempo = r.tempo!;
@@ -150,8 +219,8 @@ export function readMidi(data: Uint8Array): MidiNote[] {
 }
 
 /** Notes with start and duration in quarter notes, and the file's first tempo. */
-export function readMidiBeats(data: Uint8Array): { bpm: number; notes: MidiNote[] } {
+export function readMidiBeats(data: Uint8Array, parts?: ReadonlySet<string>): { bpm: number; notes: MidiNote[] } {
   const { division, raws } = parseMidi(data);
   const tempo = raws.find((r) => r.kind === 'tempo')?.tempo;
-  return { bpm: tempo ? 60e6 / tempo : DEFAULT_BPM, notes: pairNotes(raws, (r) => r.tick / division) };
+  return { bpm: tempo ? 60e6 / tempo : DEFAULT_BPM, notes: pairNotes(only(raws, parts), (r) => r.tick / division) };
 }

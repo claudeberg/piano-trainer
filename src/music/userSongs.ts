@@ -75,9 +75,9 @@ export function exportMidi(u: UserSong): Uint8Array<ArrayBuffer> {
   return writeMidi(toTimed(u), u.bpm);
 }
 
-/** Song from a MIDI file: beats come from the file's ticks, tempo from its first tempo event. */
-export function importMidi(data: Uint8Array, title: string): UserSong {
-  const { bpm, notes } = readMidiBeats(data);
+/** Song from a MIDI file (these parts of it; all when not given): beats come from the file's ticks, tempo from its first tempo event. */
+export function importMidi(data: Uint8Array, title: string, parts?: ReadonlySet<string>): UserSong {
+  const { bpm, notes } = readMidiBeats(data, parts);
   return {
     id: newSongId(),
     title,

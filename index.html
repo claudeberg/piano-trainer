@@ -178,6 +178,14 @@
         <div id="edSongList" class="song-list" aria-label="Open a song"></div>
       </section>
 
+      <!-- Import MIDI of a file with several instruments: the parts to take (filled by editorPanel.ts). -->
+      <section id="edParts" class="sheet" role="dialog" aria-label="Parts to import" hidden>
+        <div class="sheet-head"><h2 id="edPartsTitle">Parts</h2><span class="head-buttons">
+          <button id="edPartsCancel" type="button">Cancel</button>
+          <button id="edPartsOk" type="button" class="primary">Import</button></span></div>
+        <div id="edPartList" class="part-list"></div>
+      </section>
+
       <!-- Sound is off and a tap is needed to start it (touch screens only; see main.ts). Any tap starts it; OK is there to be tapped. -->
       <div id="soundGate" class="soundgate" role="alertdialog" aria-label="Sound is off" hidden>
         <span>🔇 Sound is off. Tap OK to turn it on.</span>
